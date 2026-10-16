@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Run a command inside the Playwright image (Node + browsers) with the repo mounted.
+# Usage: scripts/docker.sh npm install | scripts/docker.sh npm run dev | scripts/docker.sh npx playwright test
+set -euo pipefail
+IMAGE="mcr.microsoft.com/playwright:v1.64.1-noble"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+TTY_FLAGS=""
+if [ -t 0 ] && [ -t 1 ]; then TTY_FLAGS="-it"; fi
+exec docker run --rm $TTY_FLAGS \
+  --user "$(id -u):$(id -g)" \
+  --network host \
+  --ipc host \
+  -e HOME=/tmp/home \
+  -e CI="${CI:-}" \
+  -v usgs-lidar-stream-npm-cache:/tmp/home/.npm \
+  -v "$ROOT":/app -w /app \
+  "$IMAGE" "$@"

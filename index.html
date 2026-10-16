@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>USGS 3DEP LiDAR Stream</title>
+    <style>
+      html, body { margin: 0; height: 100%; width: 100%; overflow: hidden; }
+      body { font: 12px/1.4 system-ui, sans-serif; background: #111; color: #e6e6e6; }
+      #map, #deck { position: absolute; inset: 0; width: 100%; height: 100%; }
+      #deck { z-index: 1; }
+      .box {
+        position: absolute; z-index: 2; padding: 8px 10px; border-radius: 4px;
+        background: rgba(12, 12, 14, 0.82); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+      }
+      #hud { top: 8px; left: 8px; font: 11px/1.45 ui-monospace, monospace; white-space: pre; pointer-events: none; }
+      #panel { top: 8px; right: 8px; width: 250px; display: flex; flex-direction: column; gap: 6px; }
+      #panel h1 { font-size: 13px; margin: 0 0 2px; font-weight: 600; }
+      #panel label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      #panel label.check { justify-content: flex-start; }
+      #panel input[type='range'] { width: 110px; }
+      #panel input[type='number'] { width: 70px; }
+      #panel select { width: 130px; }
+      #panel .section { border-top: 1px solid #333; padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
+      #panel .hint { color: #999; font-size: 11px; }
+      #panel button { font: inherit; padding: 2px 6px; }
+      #panel .row { display: flex; gap: 6px; flex-wrap: wrap; }
+      #legend { display: flex; flex-direction: column; gap: 2px; }
+      #legend .ramp { height: 10px; border-radius: 2px; }
+      #legend .ends { display: flex; justify-content: space-between; color: #aaa; }
+      #legend .cls { display: flex; align-items: center; gap: 6px; }
+      #legend .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+      #status { color: #f0b429; }
+      #search { display: flex; gap: 4px; }
+      #search input { flex: 1; min-width: 0; font: inherit; padding: 3px 5px; }
+      #search-results { display: flex; flex-direction: column; gap: 2px; }
+      #search-results button { text-align: left; background: none; border: none; color: #8ab4f8; padding: 1px 0; cursor: pointer; }
+      #search-results button:hover { text-decoration: underline; }
+    </style>
+  </head>
+  <body>
+    <div id="map"></div>
+    <canvas id="deck"></canvas>
+    <div id="hud" class="box"></div>
+    <div id="panel" class="box">
+      <h1>USGS 3DEP LiDAR</h1>
+      <form id="search" autocomplete="off">
+        <input id="search-input" type="search" placeholder="Town, state, or ZIP code" aria-label="Search a place" />
+        <button type="submit">Go</button>
+      </form>
+      <div id="search-results"></div>
+      <div class="hint">Drag to pan. Right-drag or Ctrl-drag to rotate and tilt. Scroll to zoom.</div>
+      <label>Colour
+        <select id="color-mode">
+          <option value="elevation">Elevation</option>
+          <option value="classification">Classification</option>
+          <option value="intensity">Intensity</option>
+          <option value="rgb">RGB (if present)</option>
+          <option value="project">Project (seams)</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="ground-only" /> Ground only (class 2)</label>
+      <label>Point size <input type="range" id="point-size" min="1" max="8" step="0.5" value="2" /></label>
+      <label class="check"><input type="checkbox" id="adaptive-size" checked /> Adaptive point size</label>
+      <label>Detail (px error) <input type="range" id="target-px" min="1" max="8" step="0.5" value="2" /></label>
+      <label>Point budget (M) <input type="number" id="budget" min="0.5" max="50" step="0.5" value="5" /></label>
+      <label class="check"><input type="checkbox" id="footprints" checked /> Project footprints</label>
+      <div id="legend"></div>
+      <div class="section">
+        <label>Trajectory <input type="file" id="trajectory-file" accept=".geojson,.json,.kml,.gpx" /></label>
+        <label>Costmap <input type="file" id="costmap-file" accept=".tif,.tiff" /></label>
+        <label>Costmap opacity <input type="range" id="costmap-opacity" min="0" max="1" step="0.05" value="0.55" /></label>
+        <div class="row">
+          <button id="sample-overlays" type="button">Load sample overlays</button>
+          <button id="clear-overlays" type="button">Clear overlays</button>
+        </div>
+        <div id="overlay-info" class="hint"></div>
+      </div>
+      <div id="status"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
