@@ -2,7 +2,8 @@ import { gpx, kml } from '@tmcw/togeojson';
 import { fromArrayBuffer } from 'geotiff';
 import proj4 from 'proj4';
 import { mercatorToLngLat } from '../geo/mercator';
-import { buildCostLut, colorizeRaster, rasterRange, type Quad, type RasterValues } from './costmap';
+import { buildMagmaLut } from '../color/colormap';
+import { colorizeRaster, rasterRange, type Quad, type RasterValues } from './costmap';
 import { extractTrajectories, type Trajectory } from './trajectory';
 
 /** File readers for overlays. These touch the DOM and the file system, so they stay out of the pure modules. */
@@ -65,7 +66,7 @@ export async function loadCostmap(name: string, buf: ArrayBuffer): Promise<Costm
   const height = img.getHeight();
   return {
     name,
-    rgba: colorizeRaster(values, nodata, range, buildCostLut()),
+    rgba: colorizeRaster(values, nodata, range, buildMagmaLut()),
     corners: [toLngLat(minX, minY), toLngLat(minX, maxY), toLngLat(maxX, maxY), toLngLat(maxX, minY)],
     range,
     epsg,

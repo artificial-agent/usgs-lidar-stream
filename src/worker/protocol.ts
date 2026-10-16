@@ -1,5 +1,5 @@
 import type { Bbox } from '../geo/polygon';
-import type { PointArrays, PointTransform } from '../las/points';
+import type { PointTransform, ShadedPoints } from '../las/points';
 
 export interface DecodeRequest {
   readonly type: 'decode';
@@ -15,12 +15,18 @@ export interface CancelRequest {
   readonly id: number;
 }
 
-export type WorkerRequest = DecodeRequest | CancelRequest;
+/** Liveness check: a worker that runs its event loop answers with a pong. */
+export interface PingRequest {
+  readonly type: 'ping';
+  readonly id: number;
+}
+
+export type WorkerRequest = DecodeRequest | CancelRequest | PingRequest;
 
 export interface DecodeResult {
   readonly type: 'result';
   readonly id: number;
-  readonly points: PointArrays;
+  readonly points: ShadedPoints;
   readonly bytes: number;
   readonly fetchMs: number;
   readonly decodeMs: number;
@@ -33,13 +39,21 @@ export interface DecodeError {
   readonly id: number;
   readonly message: string;
   readonly aborted: boolean;
+  /** True when a later attempt can succeed (network error, HTTP 5xx, 408, 429). */
+  readonly transient: boolean;
 }
 
-export type WorkerResponse = DecodeResult | DecodeError;
+export interface Pong {
+  readonly type: 'pong';
+  readonly id: number;
+}
+
+export type WorkerResponse = DecodeResult | DecodeError | Pong;
 
 /** The buffers of a result, so postMessage moves them instead of copying. */
-export function transferList(p: PointArrays, occupancy: Uint8Array): ArrayBuffer[] {
-  const list = [p.positions.buffer, p.intensity.buffer, p.classification.buffer, occupancy.buffer];
+export function transferList(p: ShadedPoints, occupancy: Uint8Array): ArrayBuffer[] {
+  const list = [p.positions.buffer, p.intensity.buffer, p.classification.buffer, p.shade.buffer, occupancy.buffer];
   if (p.rgb) list.push(p.rgb.buffer);
+  if (p.withheld) list.push(p.withheld.buffer);
   return list as ArrayBuffer[];
 }

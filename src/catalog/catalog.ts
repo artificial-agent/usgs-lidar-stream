@@ -1,5 +1,6 @@
 import { lngLatToMercator } from '../geo/mercator';
 import { bboxIntersects, bboxOfRings, polygonIntersectsBbox, type Bbox, type Polygon } from '../geo/polygon';
+import { isRecord } from '../util/guards';
 
 /** One 3DEP EPT project from the hobuinc/usgs-lidar resources.geojson index. */
 export interface ProjectEntry {
@@ -50,9 +51,6 @@ export function compareProjects(a: Pick<ProjectEntry, 'year' | 'name'>, b: Pick<
   return a.name < b.name ? 1 : a.name > b.name ? -1 : 0;
 }
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 function toRing(coords: unknown): Float64Array | null {
   if (!Array.isArray(coords) || coords.length < 3) return null;
@@ -68,7 +66,23 @@ function toRing(coords: unknown): Float64Array | null {
   return out;
 }
 
-/** Parses resources.geojson. Features with malformed geometry are skipped. */
+/** The public 3DEP EPT bucket. The viewer fetches project data only below this prefix. */
+export const BUCKET_URL = 'https://s3-us-west-2.amazonaws.com/usgs-lidar-public/';
+
+/** Project name: a plain identifier, so it is safe in a URL path and in a label. */
+const SAFE_NAME = /^[A-Za-z0-9_.-]{1,120}$/;
+
+/** True when a catalog URL points to a project in the 3DEP bucket. */
+export function isBucketUrl(url: string): boolean {
+  if (!url.startsWith(BUCKET_URL)) return false;
+  const rest = url.slice(BUCKET_URL.length);
+  return /^[A-Za-z0-9_.-]+\/ept\.json$/.test(rest);
+}
+
+/**
+ * Parses resources.geojson. Features with malformed geometry, an unsafe
+ * name, or a URL outside the 3DEP bucket are skipped.
+ */
 export function parseCatalog(json: unknown): Catalog {
   if (!isRecord(json) || !Array.isArray(json.features)) throw new Error('catalog: not a FeatureCollection');
   const out: ProjectEntry[] = [];
@@ -77,6 +91,7 @@ export function parseCatalog(json: unknown): Catalog {
     const p = f.properties;
     const g = f.geometry;
     if (typeof p.name !== 'string' || typeof p.url !== 'string' || typeof p.id !== 'number') continue;
+    if (!SAFE_NAME.test(p.name) || !isBucketUrl(p.url)) continue;
     const rawPolys = g.type === 'MultiPolygon' ? g.coordinates : g.type === 'Polygon' ? [g.coordinates] : null;
     if (!Array.isArray(rawPolys)) continue;
     const polygons: Polygon[] = [];

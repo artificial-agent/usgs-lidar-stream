@@ -11,14 +11,12 @@ export interface EptSchemaEntry {
 
 export interface EptMetadata {
   readonly bounds: Bounds3;
-  readonly boundsConforming: Bounds3;
   readonly dataType: 'laszip' | 'binary' | 'zstandard';
   readonly hierarchyType: 'json';
   readonly points: number;
   readonly span: number;
   readonly schema: readonly EptSchemaEntry[];
   readonly srsHorizontal: string | null;
-  readonly hasRgb: boolean;
 }
 
 /** Octree node address D-X-Y-Z. */

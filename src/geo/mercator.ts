@@ -6,8 +6,16 @@ export function mercatorToLngLat(x: number, y: number): [number, number] {
   return [(x / EARTH_RADIUS) * DEG, (2 * Math.atan(Math.exp(y / EARTH_RADIUS)) - Math.PI / 2) * DEG];
 }
 
+export function lngToMercatorX(lng: number): number {
+  return (lng / DEG) * EARTH_RADIUS;
+}
+
+export function latToMercatorY(lat: number): number {
+  return Math.log(Math.tan(Math.PI / 4 + lat / DEG / 2)) * EARTH_RADIUS;
+}
+
 export function lngLatToMercator(lng: number, lat: number): [number, number] {
-  return [(lng / DEG) * EARTH_RADIUS, Math.log(Math.tan(Math.PI / 4 + lat / DEG / 2)) * EARTH_RADIUS];
+  return [lngToMercatorX(lng), latToMercatorY(lat)];
 }
 
 /**

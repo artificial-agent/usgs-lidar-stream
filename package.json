@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest --run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:e2e:offline": "playwright test offline",
+    "build:catalog": "node scripts/build-catalog.mjs"
   },
   "dependencies": {
     "@deck.gl/core": "9.4.0",

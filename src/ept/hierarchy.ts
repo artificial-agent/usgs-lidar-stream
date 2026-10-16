@@ -1,4 +1,4 @@
-import type { Bounds3, Hierarchy, NodeKey } from './types';
+import type { Bounds3, NodeKey } from './types';
 
 export const ROOT_KEY = '0-0-0-0';
 
@@ -10,10 +10,6 @@ export function parseKey(key: string): NodeKey {
     throw new Error(`invalid EPT key ${key}`);
   }
   return { d, x, y, z };
-}
-
-export function keyToString(k: NodeKey): string {
-  return `${k.d}-${k.x}-${k.y}-${k.z}`;
 }
 
 /** Bounds of a node: the root cube split 2^d times along each axis. */
@@ -33,7 +29,7 @@ export function nodeBounds(root: Bounds3, k: NodeKey): Bounds3 {
 }
 
 /** Validates one ept-hierarchy JSON document. */
-export function parseHierarchy(json: unknown): Hierarchy {
+export function parseHierarchy(json: unknown): Map<string, number> {
   if (typeof json !== 'object' || json === null || Array.isArray(json)) {
     throw new Error('hierarchy: root must be an object');
   }
@@ -45,12 +41,5 @@ export function parseHierarchy(json: unknown): Hierarchy {
     parseKey(key);
     out.set(key, count);
   }
-  return out;
-}
-
-/** Returns a new hierarchy that contains the entries of both inputs; entries of `b` win. */
-export function mergeHierarchy(a: Hierarchy, b: Hierarchy): Hierarchy {
-  const out = new Map(a);
-  for (const [k, v] of b) out.set(k, v);
   return out;
 }

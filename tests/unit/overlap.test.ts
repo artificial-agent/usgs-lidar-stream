@@ -5,6 +5,8 @@ import {
   coverageFromTiles,
   coveredFraction,
   dilate,
+  erode,
+  hideMask,
   intersectIndices,
   maskHash,
   nodeSpacing,
@@ -61,6 +63,28 @@ describe('occupancyRaster', () => {
   it('undoes the ground scale and origin of the source', () => {
     const occ = occupancyRaster([src([[2.5, 0.5]], 0.5, 100, 100)], [0, 0, 4, 4], 4);
     expect(occ[2]).toBe(1);
+  });
+});
+
+describe('erode and hideMask', () => {
+  // 7 x 7: newer data on the left 4 columns, with a one-cell sampling gap at (1, 3).
+  const res = 7;
+  const occ = new Uint8Array(res * res);
+  for (let y = 0; y < res; y++) for (let x = 0; x < 4; x++) occ[y * res + x] = 1;
+  occ[3 * res + 1] = 0;
+  const row = (m: Uint8Array, y: number): number[] => Array.from(m.subarray(y * res, y * res + res));
+
+  it('treats cells outside the raster as marked', () => {
+    expect(row(erode(new Uint8Array(res * res).fill(1), res, 2), 0)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+  });
+  it('fills the sampling gap and keeps older data one cell inside the newer edge', () => {
+    const m = hideMask(occ, res);
+    expect(row(m, 3)).toEqual([1, 1, 1, 0, 0, 0, 0]);
+    expect(row(m, 0)).toEqual([1, 1, 1, 0, 0, 0, 0]);
+  });
+  it('never hides older data past the newer edge (no gap)', () => {
+    const m = hideMask(occ, res);
+    for (let i = 0; i < m.length; i++) if (m[i]) expect(occ[i] || (i % res) < 4).toBeTruthy();
   });
 });
 

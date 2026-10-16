@@ -6,6 +6,7 @@ export interface HudInput {
   readonly nodesResident: number;
   readonly inFlight: number;
   readonly hierarchyInFlight: number;
+  readonly retryPending: number;
   readonly bytesFetched: number;
   readonly pointsHidden: number;
   readonly nodesSkipped: number;
@@ -29,7 +30,7 @@ export function formatHud(h: HudInput): string {
   const lines = [
     `points     ${pts(h.pointsRendered)} shown / ${pts(h.pointsResident)} cached / ${pts(h.pointBudget)} budget`,
     `nodes      ${h.nodesRendered} shown / ${h.nodesResident} cached`,
-    `in flight  ${h.inFlight} nodes, ${h.hierarchyInFlight} hierarchy`,
+    `in flight  ${h.inFlight} nodes, ${h.hierarchyInFlight} hierarchy, ${h.retryPending} waiting for retry`,
     `fetched    ${mb(h.bytesFetched)}`,
     `overlap    ${pts(h.pointsHidden)} pts hidden under newer data, ${h.nodesSkipped} nodes skipped`,
     `memory     ${mb(h.bufferBytes)} point buffers, ${h.jsHeapBytes === null ? 'heap n/a' : `${mb(h.jsHeapBytes)} JS heap`}`,
@@ -45,4 +46,22 @@ export function formatHud(h: HudInput): string {
   }
   for (const e of h.errors.slice(-2)) lines.push(`warning    ${e.length > 90 ? `${e.slice(0, 87)}...` : e}`);
   return lines.join('\n');
+}
+
+export interface StatusInput {
+  readonly pointsRendered: number;
+  readonly projects: number;
+  readonly inFlight: number;
+  readonly retryPending: number;
+  readonly streaming: boolean;
+}
+
+/** One status line for users. Pure. */
+export function formatStatus(s: StatusInput): string {
+  if (!s.streaming) return 'Overview: project outlines';
+  const parts = [`${pts(s.pointsRendered)} points`, `${s.projects} project${s.projects === 1 ? '' : 's'}`];
+  if (s.inFlight > 0) parts.push(`loading ${s.inFlight} tile${s.inFlight === 1 ? '' : 's'}`);
+  if (s.retryPending > 0) parts.push(`${s.retryPending} waiting for retry`);
+  if (s.inFlight === 0 && s.retryPending === 0) parts.push('complete');
+  return parts.join(' | ');
 }

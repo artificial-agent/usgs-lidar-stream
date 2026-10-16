@@ -15,32 +15,27 @@ export interface PlacedPoints {
   readonly groundScale: number;
 }
 
-/**
- * [lo, hi] z quantiles over many nodes, sampled with a fixed stride so the
- * cost stays near `maxSamples` whatever the point count.
- */
-export function sampledZRange(nodes: readonly PlacedPoints[], lo: number, hi: number, maxSamples: number): [number, number] | null {
-  let total = 0;
-  for (const n of nodes) total += n.positions.length / 3;
-  if (total === 0) return null;
-  const stride = Math.max(1, Math.floor(total / maxSamples));
-  const z = new Float32Array(Math.ceil(total / stride) + nodes.length);
-  let m = 0;
-  for (const n of nodes) {
-    const p = n.positions;
-    for (let i = 0; i < p.length / 3; i += stride) z[m++] = p[i * 3 + 2]!;
-  }
-  return quantilesOf(z.subarray(0, m), lo, hi);
+interface Samples {
+  /** z of all sampled points near the centre. */
+  readonly all: Float32Array;
+  /** z of the sampled ground-class (2) points near the centre. */
+  readonly ground: Float32Array;
 }
 
 /**
- * Ground elevation near (x, y) in EPSG:3857: the median z of ground-class (2)
- * points within `radius` EPSG:3857 metres, or the 10 % z quantile of all points there
- * when no ground class exists. Null when no point is near.
+ * z values of the points within `radius` EPSG:3857 metres of (x, y). Reads
+ * every `stride`-th point, with the stride chosen so that at most about
+ * `maxSamples` points are read; the buffers have a fixed size.
  */
-export function groundElevationNear(nodes: readonly PlacedPoints[], x: number, y: number, radius: number): number | null {
-  const ground: number[] = [];
-  const all: number[] = [];
+function samplesNear(nodes: readonly PlacedPoints[], x: number, y: number, radius: number, maxSamples: number): Samples {
+  let total = 0;
+  for (const n of nodes) total += n.positions.length / 3;
+  const stride = Math.max(1, Math.ceil(total / maxSamples));
+  const cap = Math.ceil(total / stride) + nodes.length;
+  const all = new Float32Array(cap);
+  const ground = new Float32Array(cap);
+  let na = 0;
+  let ng = 0;
   for (const n of nodes) {
     const p = n.positions;
     // Local frame of this node: ground metres from its origin.
@@ -48,16 +43,39 @@ export function groundElevationNear(nodes: readonly PlacedPoints[], x: number, y
     const ly = (y - n.originY) * n.groundScale;
     const r = radius * n.groundScale;
     const r2 = r * r;
-    for (let i = 0; i < p.length / 3; i++) {
+    for (let i = 0; i < p.length / 3; i += stride) {
       const dx = p[i * 3]! - lx;
       const dy = p[i * 3 + 1]! - ly;
       if (dx * dx + dy * dy > r2) continue;
       const z = p[i * 3 + 2]!;
-      all.push(z);
-      if (n.classification[i] === 2) ground.push(z);
+      all[na++] = z;
+      if (n.classification[i] === 2) ground[ng++] = z;
     }
   }
-  if (ground.length >= 10) return quantilesOf(Float32Array.from(ground), 0.5, 0.5)[0];
-  if (all.length > 0) return quantilesOf(Float32Array.from(all), 0.1, 0.1)[0];
+  return { all: all.subarray(0, na), ground: ground.subarray(0, ng) };
+}
+
+/**
+ * Ground elevation near (x, y) in EPSG:3857: the median z of ground-class (2)
+ * points within `radius` EPSG:3857 metres, or the 10 % z quantile of all points there
+ * when no ground class exists. Null when no point is near.
+ */
+export function groundElevationNear(nodes: readonly PlacedPoints[], x: number, y: number, radius: number, maxSamples = 200_000): number | null {
+  const s = samplesNear(nodes, x, y, radius, maxSamples);
+  if (s.ground.length >= 10) return quantilesOf(s.ground, 0.5, 0.5)[0];
+  if (s.all.length > 0) return quantilesOf(s.all, 0.1, 0.1)[0];
   return null;
+}
+
+/**
+ * [lo, hi] z quantiles of the points within `radius` of (x, y). The colour
+ * range follows the area the user looks at, not the whole loaded data (a
+ * coarse node can span a mountain range). Null when no point is near.
+ */
+export function zRangeNear(nodes: readonly PlacedPoints[], x: number, y: number, radius: number, lo: number, hi: number, maxSamples = 200_000): [number, number] | null {
+  const s = samplesNear(nodes, x, y, radius, maxSamples);
+  if (s.all.length === 0) return null;
+  const r = quantilesOf(s.all, lo, hi);
+  // A flat area still needs a non-empty range.
+  return r[1] - r[0] < 1 ? [r[0] - 0.5, r[0] + 0.5] : r;
 }

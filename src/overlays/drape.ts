@@ -1,4 +1,4 @@
-import { lngLatToMercator } from '../geo/mercator';
+import { latToMercatorY, lngToMercatorX } from '../geo/mercator';
 import type { Bbox } from '../geo/polygon';
 import type { PlacedPoints } from '../color/range';
 
@@ -102,8 +102,7 @@ export function drapeLine(coords: Float64Array, g: HeightGrid, offset: number): 
   let first = NaN;
   let last = NaN;
   for (let i = 0; i < n; i++) {
-    const [x, y] = lngLatToMercator(coords[i * 2]!, coords[i * 2 + 1]!);
-    const h = sampleHeight(g, x, y);
+    const h = sampleHeight(g, lngToMercatorX(coords[i * 2]!), latToMercatorY(coords[i * 2 + 1]!));
     if (!Number.isNaN(h)) {
       last = h;
       if (Number.isNaN(first)) first = h;

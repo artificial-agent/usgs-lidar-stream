@@ -6,78 +6,145 @@
     <link rel="icon" href="data:," />
     <title>USGS 3DEP LiDAR Stream</title>
     <style>
+      :root { --bg: rgba(12, 12, 14, 0.86); --line: #333; --muted: #9a9a9a; --accent: #8ab4f8; --warn: #f0b429; }
       html, body { margin: 0; height: 100%; width: 100%; overflow: hidden; }
       body { font: 12px/1.4 system-ui, sans-serif; background: #111; color: #e6e6e6; }
+      button, input, select { font: inherit; }
       #map, #deck { position: absolute; inset: 0; width: 100%; height: 100%; }
       #deck { z-index: 1; }
       .box {
-        position: absolute; z-index: 2; padding: 8px 10px; border-radius: 4px;
-        background: rgba(12, 12, 14, 0.82); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+        position: absolute; z-index: 2; padding: 6px 9px; border-radius: 4px; box-sizing: border-box;
+        background: var(--bg); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); max-width: calc(100vw - 16px);
       }
-      #hud { top: 8px; left: 8px; font: 11px/1.45 ui-monospace, monospace; white-space: pre; pointer-events: none; }
-      #panel { top: 8px; right: 8px; width: 250px; display: flex; flex-direction: column; gap: 6px; }
-      #panel h1 { font-size: 13px; margin: 0 0 2px; font-weight: 600; }
+      .hint { color: var(--muted); font-size: 11px; }
+      [hidden] { display: none !important; }
+
+      /* Top left: status line, optional developer HUD, point readout. */
+      #left { position: absolute; z-index: 2; top: 8px; left: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: calc(100vw - 290px); pointer-events: none; }
+      #left .box { position: static; }
+      #status-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+      #hud { font: 11px/1.45 ui-monospace, monospace; white-space: pre; overflow: hidden; max-width: 100%; }
+      #readout { line-height: 1.5; }
+      #readout div:first-child { font-variant-numeric: tabular-nums; }
+
+      /* Top centre: message for an empty or failed view. */
+      #notice { top: 8px; left: 50%; transform: translateX(-50%); max-width: min(420px, calc(100vw - 16px)); text-align: center; color: #fff; display: flex; gap: 8px; align-items: center; }
+
+      /* Bottom left: scale bar. */
+      #scale { bottom: 8px; left: 8px; padding: 4px 8px; display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
+      #scale-bar { height: 4px; border: 1px solid #ddd; border-top: none; }
+
+      /* Bottom right, above the basemap attribution: compass and 2D / 3D. */
+      #map-controls { position: absolute; z-index: 2; right: 8px; bottom: 36px; display: flex; flex-direction: column; gap: 6px; }
+      #map-controls button {
+        width: 34px; height: 34px; border-radius: 4px; border: 1px solid #444; background: var(--bg); color: #eee; cursor: pointer; padding: 0;
+        display: flex; align-items: center; justify-content: center;
+      }
+      #needle { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 14px solid #e5534b; position: relative; transform-origin: 50% 100%; margin-top: -14px; }
+      #needle::after { content: ''; position: absolute; left: -5px; top: 14px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 14px solid #ccc; }
+
+      /* Right: control panel. */
+      #panel { top: 8px; right: 8px; width: 270px; max-height: calc(100vh - 16px); overflow-y: auto; display: flex; flex-direction: column; gap: 7px; }
+      #panel header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      #panel h1 { font-size: 13px; margin: 0; font-weight: 600; }
+      #panel-toggle { background: none; border: 1px solid #444; color: #ddd; border-radius: 3px; padding: 1px 8px; cursor: pointer; }
+      #panel-body { display: flex; flex-direction: column; gap: 7px; }
+      #panel.collapsed #panel-body { display: none; }
       #panel label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
       #panel label.check { justify-content: flex-start; }
-      #panel input[type='range'] { width: 110px; }
+      #panel input[type='range'] { width: 120px; }
       #panel input[type='number'] { width: 70px; }
-      #panel select { width: 130px; }
-      #panel .section { border-top: 1px solid #333; padding-top: 6px; display: flex; flex-direction: column; gap: 6px; }
-      #panel .hint { color: #999; font-size: 11px; }
-      #panel button { font: inherit; padding: 2px 6px; }
+      #panel select { width: 150px; }
+      #panel input[type='file'] { max-width: 150px; }
+      #panel .section { border-top: 1px solid var(--line); padding-top: 7px; display: flex; flex-direction: column; gap: 7px; }
       #panel .row { display: flex; gap: 6px; flex-wrap: wrap; }
-      #legend { display: flex; flex-direction: column; gap: 2px; }
-      #legend .ramp { height: 10px; border-radius: 2px; }
-      #legend .ends { display: flex; justify-content: space-between; color: #aaa; }
-      #legend .cls { display: flex; align-items: center; gap: 6px; }
-      #legend .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
-      #status { color: #f0b429; }
+      #panel .row button { padding: 2px 6px; }
+      .legend { display: flex; flex-direction: column; gap: 2px; }
+      .legend .title { color: #ccc; }
+      .legend .ramp { height: 10px; border-radius: 2px; }
+      .legend .ends { display: flex; justify-content: space-between; color: #aaa; }
+      .legend .cls { display: flex; align-items: flex-start; gap: 6px; }
+      .legend .cls .name { overflow-wrap: anywhere; }
+      .legend .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; margin-top: 2px; }
+      #status { color: var(--warn); overflow-wrap: anywhere; }
       #search { display: flex; gap: 4px; }
-      #search input { flex: 1; min-width: 0; font: inherit; padding: 3px 5px; }
+      #search input { flex: 1; min-width: 0; padding: 3px 5px; }
       #search-results { display: flex; flex-direction: column; gap: 2px; }
-      #search-results button { text-align: left; background: none; border: none; color: #8ab4f8; padding: 1px 0; cursor: pointer; }
+      #search-results button { text-align: left; background: none; border: none; color: var(--accent); padding: 1px 0; cursor: pointer; }
       #search-results button:hover { text-decoration: underline; }
+
+      /* Phone: the panel is a sheet at the bottom; the map controls move to the top right. */
+      @media (max-width: 640px) {
+        /* Above the basemap attribution, which must stay visible. */
+        #panel { top: auto; bottom: 40px; left: 8px; right: 8px; width: auto; max-height: 52vh; }
+        #left { max-width: calc(100vw - 64px); }
+        #map-controls { top: 8px; bottom: auto; }
+        #scale { display: none; }
+        #notice { top: auto; bottom: 112px; }
+      }
     </style>
   </head>
   <body>
     <div id="map"></div>
     <canvas id="deck"></canvas>
-    <div id="hud" class="box"></div>
+
+    <div id="left">
+      <div id="status-line" class="box" aria-live="polite">Starting...</div>
+      <div id="hud" class="box" hidden></div>
+      <div id="readout" class="box" hidden></div>
+    </div>
+    <div id="notice" class="box" role="status" hidden><span id="notice-text"></span><button id="notice-retry" type="button" hidden>Retry</button></div>
+    <div id="scale" class="box"><div id="scale-bar"></div><div id="scale-label" class="hint"></div></div>
+    <div id="map-controls">
+      <button id="compass" type="button" title="North up" aria-label="Turn the map to north up"><span id="needle"></span></button>
+      <button id="tilt" type="button" title="Look straight down">2D</button>
+    </div>
+
     <div id="panel" class="box">
-      <h1>USGS 3DEP LiDAR</h1>
-      <form id="search" autocomplete="off">
+      <header>
+        <h1>USGS 3DEP LiDAR</h1>
+        <button id="panel-toggle" type="button" aria-expanded="true" aria-controls="panel-body">Hide</button>
+      </header>
+      <form id="search" autocomplete="off" role="search">
         <input id="search-input" type="search" placeholder="Town, state, or ZIP code" aria-label="Search a place" />
         <button type="submit">Go</button>
       </form>
       <div id="search-results"></div>
-      <div class="hint">Drag to pan. Right-drag or Ctrl-drag to rotate and tilt. Scroll to zoom.</div>
-      <label>Colour
-        <select id="color-mode">
-          <option value="elevation">Elevation</option>
-          <option value="classification">Classification</option>
-          <option value="intensity">Intensity</option>
-          <option value="rgb">RGB (if present)</option>
-          <option value="project">Project (seams)</option>
-        </select>
-      </label>
-      <label class="check"><input type="checkbox" id="ground-only" /> Ground only (class 2)</label>
-      <label>Point size <input type="range" id="point-size" min="1" max="8" step="0.5" value="2" /></label>
-      <label class="check"><input type="checkbox" id="adaptive-size" checked /> Adaptive point size</label>
-      <label>Detail (px error) <input type="range" id="target-px" min="1" max="8" step="0.5" value="2" /></label>
-      <label>Point budget (M) <input type="number" id="budget" min="0.5" max="50" step="0.5" value="5" /></label>
-      <label class="check"><input type="checkbox" id="footprints" checked /> Project footprints</label>
-      <div id="legend"></div>
-      <div class="section">
-        <label>Trajectory <input type="file" id="trajectory-file" accept=".geojson,.json,.kml,.gpx" /></label>
-        <label>Costmap <input type="file" id="costmap-file" accept=".tif,.tiff" /></label>
-        <label>Costmap opacity <input type="range" id="costmap-opacity" min="0" max="1" step="0.05" value="0.55" /></label>
-        <div class="row">
-          <button id="sample-overlays" type="button">Load sample overlays</button>
-          <button id="clear-overlays" type="button">Clear overlays</button>
+      <div id="panel-body">
+        <div class="hint">Drag to pan. Right-drag or Ctrl-drag to turn and tilt. Scroll to zoom. Point at the data to read a point.</div>
+        <label title="What the point colour shows">Colour by
+          <select id="color-mode">
+            <option value="elevation">Elevation</option>
+            <option value="classification">Class (ground, building, ...)</option>
+            <option value="intensity">Return intensity</option>
+            <option value="rgb">True colour (if present)</option>
+            <option value="project">Project (shows seams)</option>
+          </select>
+        </label>
+        <label class="check" title="Darken slopes that face away from the light, for a 3D effect"><input type="checkbox" id="shading" checked /> Shading</label>
+        <label class="check" title="Show only points classified as ground (ASPRS class 2)"><input type="checkbox" id="ground-only" /> Ground only</label>
+        <label class="check" title="Hide the noise classes 7 (low point) and 18 (high noise)"><input type="checkbox" id="hide-noise" checked /> Hide noise points</label>
+        <div id="legend" class="legend"></div>
+        <div class="section">
+          <label title="Point size in screen pixels">Point size <input type="range" id="point-size" min="1" max="8" step="0.5" value="2" /></label>
+          <label class="check" title="Make points larger where the data is sparse, so the surface has no holes"><input type="checkbox" id="adaptive-size" checked /> Fill gaps between points</label>
+          <label title="Left: more detail and more downloads. Right: less detail, faster.">Detail <input type="range" id="target-px" min="1" max="8" step="0.5" value="2" /></label>
+          <label title="Most points kept in memory and drawn, in millions">Point limit (millions) <input type="number" id="budget" min="0.5" max="50" step="0.5" value="5" /></label>
+          <label class="check" title="Outline of each LiDAR project, coloured by acquisition year"><input type="checkbox" id="footprints" checked /> Project outlines</label>
         </div>
-        <div id="overlay-info" class="hint"></div>
+        <div class="section">
+          <label title="GeoJSON, KML or GPX line">Trajectory <input type="file" id="trajectory-file" accept=".geojson,.json,.kml,.gpx" /></label>
+          <label title="Single-band GeoTIFF in EPSG:4326, 3857 or UTM">Costmap <input type="file" id="costmap-file" accept=".tif,.tiff" /></label>
+          <label>Costmap opacity <input type="range" id="costmap-opacity" min="0" max="1" step="0.05" value="0.55" /></label>
+          <div id="cost-legend" class="legend"></div>
+          <div class="row">
+            <button id="sample-overlays" type="button">Load sample overlays</button>
+            <button id="clear-overlays" type="button">Clear overlays</button>
+          </div>
+          <div id="overlay-info" class="hint"></div>
+        </div>
+        <div id="status" role="alert"></div>
       </div>
-      <div id="status"></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

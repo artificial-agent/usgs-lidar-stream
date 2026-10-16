@@ -20,8 +20,6 @@ export interface PointTransform {
   readonly originY: number;
   /** Ground metres per EPSG:3857 metre at the origin latitude. */
   readonly groundScale: number;
-  /** Added to every Z value (metres). */
-  readonly zOffset: number;
 }
 
 export interface PointArrays {
@@ -32,8 +30,21 @@ export interface PointArrays {
   readonly classification: Uint8Array;
   /** r, g, b in 0..255, or null when the point format has no colour. */
   readonly rgb: Uint8Array | null;
+  /** 1 for a point with the LAS "withheld" flag (not a valid surface return), or null when no point has it. */
+  readonly withheld: Uint8Array | null;
+  /**
+   * True for LAS 1.0-1.3 point formats (0-5). Such 3DEP projects follow the
+   * USGS Lidar Base Specification v1.0, where class 11 means "withheld"
+   * (not "road surface" as in LAS 1.4).
+   */
+  readonly legacyClasses: boolean;
   readonly zMin: number;
   readonly zMax: number;
+}
+
+/** Decoded points with a per-point hillshade factor (0..255, 255 = fully lit). */
+export interface ShadedPoints extends PointArrays {
+  readonly shade: Uint8Array;
 }
 
 /** Parses the fields of a LAS 1.0-1.4 public header block that the decoder needs. */
@@ -64,6 +75,9 @@ export function parseLasHeader(bytes: Uint8Array): LasHeader {
 interface FormatLayout {
   readonly classOffset: number;
   readonly classMask: number;
+  /** Byte and bit of the "withheld" flag. */
+  readonly withheldOffset: number;
+  readonly withheldMask: number;
   readonly rgbOffset: number | null;
   readonly minLength: number;
 }
@@ -71,17 +85,17 @@ interface FormatLayout {
 /** Byte layout of the fields this viewer reads, per LAS point data record format. */
 export function formatLayout(format: number): FormatLayout {
   switch (format) {
-    case 0: return { classOffset: 15, classMask: 0x1f, rgbOffset: null, minLength: 20 };
-    case 1: return { classOffset: 15, classMask: 0x1f, rgbOffset: null, minLength: 28 };
-    case 2: return { classOffset: 15, classMask: 0x1f, rgbOffset: 20, minLength: 26 };
-    case 3: return { classOffset: 15, classMask: 0x1f, rgbOffset: 28, minLength: 34 };
-    case 4: return { classOffset: 15, classMask: 0x1f, rgbOffset: null, minLength: 57 };
-    case 5: return { classOffset: 15, classMask: 0x1f, rgbOffset: 28, minLength: 63 };
-    case 6: return { classOffset: 16, classMask: 0xff, rgbOffset: null, minLength: 30 };
-    case 7: return { classOffset: 16, classMask: 0xff, rgbOffset: 30, minLength: 36 };
-    case 8: return { classOffset: 16, classMask: 0xff, rgbOffset: 30, minLength: 38 };
-    case 9: return { classOffset: 16, classMask: 0xff, rgbOffset: null, minLength: 59 };
-    case 10: return { classOffset: 16, classMask: 0xff, rgbOffset: 30, minLength: 67 };
+    case 0: return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: null, minLength: 20 };
+    case 1: return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: null, minLength: 28 };
+    case 2: return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: 20, minLength: 26 };
+    case 3: return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: 28, minLength: 34 };
+    case 4: return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: null, minLength: 57 };
+    case 5: return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: 28, minLength: 63 };
+    case 6: return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: null, minLength: 30 };
+    case 7: return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: 30, minLength: 36 };
+    case 8: return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: 30, minLength: 38 };
+    case 9: return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: null, minLength: 59 };
+    case 10: return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: 30, minLength: 67 };
     default: throw new Error(`LAS point format ${format} is not supported`);
   }
 }
@@ -109,8 +123,9 @@ export function extractPoints(records: Uint8Array, header: LasHeader, count: num
   const ay = header.scale[1] * t.groundScale;
   const by = (header.offset[1] - t.originY) * t.groundScale;
   const az = header.scale[2];
-  const bz = header.offset[2] + t.zOffset;
-  const { classOffset, classMask } = layout;
+  const bz = header.offset[2];
+  const { classOffset, classMask, withheldOffset, withheldMask } = layout;
+  let withheld: Uint8Array | null = null;
 
   let zMin = Infinity;
   let zMax = -Infinity;
@@ -123,6 +138,10 @@ export function extractPoints(records: Uint8Array, header: LasHeader, count: num
     if (z > zMax) zMax = z;
     intensity[i] = v.getUint16(p + 12, true);
     classification[i] = records[p + classOffset]! & classMask;
+    if (records[p + withheldOffset]! & withheldMask) {
+      withheld ??= new Uint8Array(count);
+      withheld[i] = 1;
+    }
   }
 
   let rgb: Uint8Array | null = null;
@@ -143,5 +162,5 @@ export function extractPoints(records: Uint8Array, header: LasHeader, count: num
     }
   }
 
-  return { count, positions, intensity, classification, rgb, zMin: count ? zMin : 0, zMax: count ? zMax : 0 };
+  return { count, positions, intensity, classification, rgb, withheld, legacyClasses: header.pointFormat <= 5, zMin: count ? zMin : 0, zMax: count ? zMax : 0 };
 }

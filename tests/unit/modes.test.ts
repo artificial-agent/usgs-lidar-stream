@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildViridisLut } from '../../src/color/colormap';
-import { buildClassificationLut, classFilterIndices, colorByClassification, colorByIntensity, colorize, gather, intensityRange } from '../../src/color/modes';
-import { groundElevationNear, sampledZRange } from '../../src/color/range';
+import { buildClassificationLut, classesPresent, classFilterIndices, classKeepLut, colorByClassification, colorByIntensity, colorize, gather, intensityRange } from '../../src/color/modes';
+import { groundElevationNear, zRangeNear } from '../../src/color/range';
 import type { PointArrays } from '../../src/las/points';
 
 const classLut = buildClassificationLut();
@@ -13,6 +13,8 @@ const p: PointArrays = {
   intensity: Uint16Array.from([0, 500, 1000]),
   classification: Uint8Array.from([2, 6, 99]),
   rgb: null,
+  withheld: null,
+  legacyClasses: false,
   zMin: 0,
   zMax: 100,
 };
@@ -55,8 +57,26 @@ describe('colorize', () => {
 
 describe('ground filter', () => {
   it('returns indices of the wanted classes, or null when all pass', () => {
-    expect(Array.from(classFilterIndices(p.classification, new Set([2]))!)).toEqual([0]);
-    expect(classFilterIndices(Uint8Array.from([2, 2]), new Set([2]))).toBeNull();
+    expect(Array.from(classFilterIndices(p.classification, classKeepLut(true, false))!)).toEqual([0]);
+    expect(classFilterIndices(Uint8Array.from([2, 2]), classKeepLut(true, false))).toBeNull();
+  });
+  it('hides the noise classes 7 and 18 on request', () => {
+    const c = Uint8Array.from([1, 7, 2, 18]);
+    expect(Array.from(classFilterIndices(c, classKeepLut(false, true))!)).toEqual([0, 2]);
+    expect(classFilterIndices(c, classKeepLut(false, false))).toBeNull();
+  });
+  it('hides class 11 as withheld only in LAS 1.0-1.3 data', () => {
+    const c = Uint8Array.from([11, 2]);
+    expect(Array.from(classFilterIndices(c, classKeepLut(false, true, true))!)).toEqual([1]);
+    expect(classFilterIndices(c, classKeepLut(false, true, false))).toBeNull();
+    expect(classFilterIndices(c, classKeepLut(false, false, true))).toBeNull();
+  });
+  it('drops points marked withheld', () => {
+    expect(Array.from(classFilterIndices(Uint8Array.from([2, 2, 2]), classKeepLut(false, true), Uint8Array.from([0, 1, 0]))!)).toEqual([0, 2]);
+  });
+  it('lists the classes that occur', () => {
+    const f = classesPresent(Uint8Array.from([2, 6, 6]));
+    expect([f[2], f[6], f[5]]).toEqual([1, 1, 0]);
   });
   it('gathers records', () => {
     const idx = Uint32Array.from([2, 0]);
@@ -79,9 +99,18 @@ describe('scene elevation helpers', () => {
     expect(groundElevationNear([many], 1000, 2000, 5)).toBe(1515);
     expect(groundElevationNear([node], 9e6, 9e6, 5)).toBeNull();
   });
-  it('samples z quantiles across nodes', () => {
-    const r = sampledZRange([node], 0, 1, 10)!;
-    expect(r).toEqual([1600, 9999]);
-    expect(sampledZRange([], 0, 1, 10)).toBeNull();
+  it('takes z quantiles near the view centre only', () => {
+    // Node origin (1000, 2000), ground scale 0.5: the point at local (500, 500) is 1000 EPSG:3857 m away.
+    expect(zRangeNear([node], 1000, 2000, 50, 0, 1)).toEqual([1600, 1650]);
+    expect(zRangeNear([node], 1000, 2000, 5000, 0, 1)).toEqual([1600, 9999]);
+    expect(zRangeNear([node], 9e6, 9e6, 5, 0, 1)).toBeNull();
+    expect(zRangeNear([], 0, 0, 5, 0, 1)).toBeNull();
+  });
+  it('widens a flat range to one metre', () => {
+    expect(zRangeNear([{ ...node, positions: Float32Array.from([0, 0, 7, 1, 1, 7]) }], 1000, 2000, 50, 0, 1)).toEqual([6.5, 7.5]);
+  });
+  it('reads a bounded sample of a large node', () => {
+    const big = { ...node, positions: new Float32Array(300_000 * 3), classification: new Uint8Array(300_000) };
+    expect(zRangeNear([big], 1000, 2000, 50, 0, 1, 1000)).toEqual([-0.5, 0.5]);
   });
 });

@@ -1,5 +1,6 @@
 import { COORDINATE_SYSTEM } from '@deck.gl/core';
 import { PointCloudLayer } from '@deck.gl/layers';
+import { ELEVATION_COLOR, type ElevationColorProps } from './elevationColor';
 
 /** Binary deck.gl data for one node: typed arrays, no per-point objects. */
 export interface NodeRenderData {
@@ -20,21 +21,36 @@ export function nodeRenderData(positions: Float32Array, colors: Uint8Array): Nod
   };
 }
 
+/** Prefix of the layer id of a node; the rest is the node key `${projectId}/${key}`. */
+export const NODE_LAYER_PREFIX = 'node-';
+
+export interface NodeLayerProps {
+  readonly gkey: string;
+  readonly origin: readonly [number, number];
+  readonly data: NodeRenderData;
+  readonly pointSize: number;
+  readonly zShift: number;
+  readonly elevation: ElevationColorProps;
+}
+
 /**
  * One layer per octree node. Positions are metres from the node origin
  * (METER_OFFSETS keeps float32 precision); `zShift` moves the whole scene
  * vertically on the GPU, so a new shift needs no new buffers.
  */
-export function nodeLayer(id: string, origin: readonly [number, number], data: NodeRenderData, pointSize: number, zShift: number): PointCloudLayer {
+export function nodeLayer(p: NodeLayerProps): PointCloudLayer {
   return new PointCloudLayer({
-    id: `node-${id}`,
-    data,
+    id: `${NODE_LAYER_PREFIX}${p.gkey}`,
+    data: p.data,
     coordinateSystem: COORDINATE_SYSTEM.METER_OFFSETS,
-    coordinateOrigin: [origin[0], origin[1], 0],
-    modelMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, zShift, 1],
+    coordinateOrigin: [p.origin[0], p.origin[1], 0],
+    modelMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, p.zShift, 1],
     getNormal: [0, 0, 1],
-    pointSize,
+    pointSize: p.pointSize,
     sizeUnits: 'pixels',
     material: false,
+    pickable: true,
+    extensions: [ELEVATION_COLOR],
+    ...p.elevation,
   });
 }

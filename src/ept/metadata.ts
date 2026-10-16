@@ -1,8 +1,6 @@
+import { isRecord } from '../util/guards';
 import type { Bounds3, EptMetadata, EptSchemaEntry } from './types';
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 function toBounds3(v: unknown, field: string): Bounds3 {
   if (!Array.isArray(v) || v.length !== 6 || !v.every((n) => typeof n === 'number')) {
@@ -50,13 +48,11 @@ export function parseEptMetadata(json: unknown): EptMetadata {
   const srs = isRecord(json.srs) ? json.srs : {};
   return {
     bounds,
-    boundsConforming: json.boundsConforming === undefined ? bounds : toBounds3(json.boundsConforming, 'boundsConforming'),
     dataType,
     hierarchyType: 'json',
     points: json.points,
     span: json.span,
     schema,
     srsHorizontal: typeof srs.horizontal === 'string' ? srs.horizontal : null,
-    hasRgb: schema.some((s) => s.name === 'Red'),
   };
 }

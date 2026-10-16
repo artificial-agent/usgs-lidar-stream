@@ -26,7 +26,8 @@ export interface ViewOptions {
   readonly deckCanvas: HTMLCanvasElement;
   readonly style: string;
   readonly initialViewState: MapViewState;
-  readonly getTooltip?: (info: PickingInfo) => string | null;
+  /** Called with the object under the pointer (picking). */
+  readonly onHover?: (info: PickingInfo) => void;
   /** Called when the basemap style fails to load after all retries. */
   readonly onBasemapError?: (msg: string) => void;
 }
@@ -78,7 +79,8 @@ export function createMapDeckView(opts: ViewOptions): MapDeckView {
       sync(viewState);
       return viewState;
     },
-    ...(opts.getTooltip ? { getTooltip: opts.getTooltip } : {}),
+    ...(opts.onHover ? { onHover: opts.onHover } : {}),
+    pickingRadius: 3,
     layers: [],
   });
 

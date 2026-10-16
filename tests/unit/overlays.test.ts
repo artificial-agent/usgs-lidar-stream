@@ -3,7 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { fromArrayBuffer } from 'geotiff';
 import { describe, expect, it } from 'vitest';
 import { lngLatToMercator, mercatorToLngLat } from '../../src/geo/mercator';
-import { buildCostLut, colorizeRaster, costmapCells, rasterRange } from '../../src/overlays/costmap';
+import { buildMagmaLut } from '../../src/color/colormap';
+import { colorizeRaster, costmapCells, rasterRange } from '../../src/overlays/costmap';
 import { buildHeightGrid, drapeLine, fillHoles, sampleHeight } from '../../src/overlays/drape';
 import { extractTrajectories, trajectoriesBounds } from '../../src/overlays/trajectory';
 import { proj4DefForEpsg } from '../../src/overlays/loaders';
@@ -79,15 +80,15 @@ describe('height grid and drape', () => {
 });
 
 describe('costmap colouring', () => {
-  const lut = buildCostLut();
-  it('runs green to red', () => {
-    expect(Array.from(lut.subarray(0, 3))).toEqual([26, 152, 80]);
-    expect(Array.from(lut.subarray(765, 768))).toEqual([215, 48, 39]);
+  const lut = buildMagmaLut();
+  it('uses magma: dark for low cost, light for high cost', () => {
+    expect(Array.from(lut.subarray(0, 3))).toEqual([0, 0, 4]);
+    expect(Array.from(lut.subarray(765, 768))).toEqual([252, 253, 191]);
   });
   it('makes nodata and NaN transparent', () => {
     const rgba = colorizeRaster(Float32Array.from([0, 1, -9999, NaN]), -9999, [0, 1], lut);
     expect([rgba[3], rgba[7], rgba[11], rgba[15]]).toEqual([255, 255, 0, 0]);
-    expect(Array.from(rgba.subarray(4, 7))).toEqual([215, 48, 39]);
+    expect(Array.from(rgba.subarray(4, 7))).toEqual([252, 253, 191]);
   });
   it('finds the value range without nodata', () => {
     expect(rasterRange(Float32Array.from([-9999, 0, 0.5, 1]), -9999, 0, 1)).toEqual([0, 1]);

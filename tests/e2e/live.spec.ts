@@ -1,15 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { AppStats } from '../../src/main';
 
-// Software WebGL (no GPU in CI) draws millions of points too slowly for a
-// screenshot, so the tests use a 1 M point budget. The streaming logic is the same.
+// Live tests: they use the real project index, the 3DEP bucket on AWS and the
+// CARTO basemap. Software WebGL (no GPU in CI) draws millions of points too
+// slowly for a screenshot, so the tests use a 1 M point budget.
 const Q = '?budget=1';
 
 async function settle(page: Page): Promise<AppStats> {
   await page.waitForFunction(() => window.__lidar?.stats.settled === true, undefined, { timeout: 100_000 });
   // Let a few frames render after the last node arrives.
   await page.waitForTimeout(1500);
-  return page.evaluate(() => ({ ...window.__lidar.stats }));
+  return page.evaluate(() => ({ ...window.__lidar!.stats }));
 }
 
 test('streams points across projects for a known area without console errors', async ({ page }) => {
@@ -38,7 +39,7 @@ test('loads the sample overlays', async ({ page }) => {
   page.on('pageerror', (e) => consoleErrors.push(e.message));
   await page.goto(`/${Q}`);
   await page.waitForFunction(() => window.__lidar !== undefined);
-  await page.evaluate(() => window.__lidar.loadSampleOverlays());
+  await page.evaluate(() => window.__lidar!.loadSampleOverlays());
   await settle(page);
   await expect(page.locator('#overlay-info')).toContainText('trajectory');
   await expect(page.locator('#overlay-info')).toContainText('costmap');

@@ -72,6 +72,43 @@ export function dilate(mask: Uint8Array, res: number, r: number): Uint8Array {
   return out;
 }
 
+/**
+ * Shrinks marked cells by `r` cells (square neighbourhood): a cell stays
+ * marked only when all cells within `r` are marked. Cells outside the raster
+ * count as marked, because the newer data can continue past the node edge.
+ */
+export function erode(mask: Uint8Array, res: number, r: number): Uint8Array {
+  if (r <= 0) return mask;
+  const rows = new Uint8Array(mask.length);
+  for (let y = 0; y < res; y++) {
+    const o = y * res;
+    for (let x = 0; x < res; x++) {
+      let v = 1;
+      for (let k = Math.max(0, x - r); k <= Math.min(res - 1, x + r) && v; k++) v = mask[o + k]!;
+      rows[o + x] = v;
+    }
+  }
+  const out = new Uint8Array(mask.length);
+  for (let x = 0; x < res; x++) {
+    for (let y = 0; y < res; y++) {
+      let v = 1;
+      for (let k = Math.max(0, y - r); k <= Math.min(res - 1, y + r) && v; k++) v = rows[k * res + x]!;
+      out[y * res + x] = v;
+    }
+  }
+  return out;
+}
+
+/**
+ * Cells of an older node to hide under newer data: the newer occupancy with
+ * one-cell sampling gaps closed (dilate, then erode), then one more cell of
+ * erosion. The older data thus overlaps the newer edge by about one cell;
+ * a plain dilation would leave a dark gap along the boundary.
+ */
+export function hideMask(occupancy: Uint8Array, res: number): Uint8Array {
+  return erode(dilate(occupancy, res, 1), res, 2);
+}
+
 export function coveredFraction(mask: Uint8Array): number {
   let n = 0;
   for (let i = 0; i < mask.length; i++) n += mask[i]!;

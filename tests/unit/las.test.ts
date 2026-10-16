@@ -5,7 +5,7 @@ import { createLazPerf } from 'laz-perf';
 import { extractPoints, formatLayout, parseLasHeader, type LasHeader } from '../../src/las/points';
 import { decodeLaz } from '../../src/worker/lazDecode';
 
-const identity = { originX: 0, originY: 0, groundScale: 1, zOffset: 0 };
+const identity = { originX: 0, originY: 0, groundScale: 1 };
 
 function header(format: number, recordLength: number): LasHeader {
   return { versionMajor: 1, versionMinor: 4, pointFormat: format, recordLength, pointCount: 2, scale: [0.01, 0.01, 0.01], offset: [100, 200, 10] };
@@ -40,10 +40,19 @@ describe('extractPoints', () => {
       expect(Array.from(p.intensity)).toEqual([300, 301]);
       expect(Array.from(p.classification)).toEqual([2, 3]);
       expect([p.zMin, p.zMax]).toEqual([10, 20]);
+      // The legacy records carry flag bits 5-7, so the withheld bit (7) is set.
+      expect(p.withheld === null ? null : Array.from(p.withheld)).toEqual(format < 6 ? [1, 1] : null);
+      expect(p.legacyClasses).toBe(format < 6);
       if (formatLayout(format).rgbOffset === null) expect(p.rgb).toBeNull();
       else expect(Array.from(p.rgb!.subarray(0, 3))).toEqual([255, 128, 1]);
     });
   }
+
+  it('reads the withheld flag of LAS 1.4 formats', () => {
+    const buf = records(6, 30);
+    buf[30 + 15] = 0x04;
+    expect(Array.from(extractPoints(buf, header(6, 30), 2, identity).withheld!)).toEqual([0, 1]);
+  });
 
   it('keeps 8-bit colour values unscaled', () => {
     const buf = records(2, 26);
@@ -53,9 +62,9 @@ describe('extractPoints', () => {
     expect(Array.from(p.rgb!)).toEqual([200, 200, 200, 200, 200, 200]);
   });
 
-  it('applies origin, ground scale and z offset', () => {
-    const p = extractPoints(records(1, 28), header(1, 28), 2, { originX: 101, originY: 199.5, groundScale: 0.5, zOffset: -10 });
-    expect(Array.from(p.positions)).toEqual([0, 0, 0, 0.5, 0, 10]);
+  it('applies origin and ground scale', () => {
+    const p = extractPoints(records(1, 28), header(1, 28), 2, { originX: 101, originY: 199.5, groundScale: 0.5 });
+    expect(Array.from(p.positions)).toEqual([0, 0, 10, 0.5, 0, 20]);
   });
 
   it('rejects short records and unknown formats', () => {

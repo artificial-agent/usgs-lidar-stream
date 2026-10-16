@@ -4,25 +4,6 @@ import type { ColorLut } from '../color/colormap';
 
 export type RasterValues = Float32Array | Float64Array | Uint8Array | Int8Array | Uint16Array | Int16Array | Uint32Array | Int32Array;
 
-/** Green (low cost) to yellow to red (high cost), 256 entries. */
-export function buildCostLut(): ColorLut {
-  const stops: [number, number, number, number][] = [
-    [0, 26, 152, 80],
-    [0.5, 254, 224, 79],
-    [1, 215, 48, 39],
-  ];
-  const lut = new Uint8Array(256 * 3);
-  for (let i = 0; i < 256; i++) {
-    const t = i / 255;
-    const k = t <= 0.5 ? 0 : 1;
-    const a = stops[k]!;
-    const b = stops[k + 1]!;
-    const u = (t - a[0]) / (b[0] - a[0]);
-    for (let ch = 0; ch < 3; ch++) lut[i * 3 + ch] = Math.round(a[ch + 1]! + (b[ch + 1]! - a[ch + 1]!) * u);
-  }
-  return lut;
-}
-
 const isValid = (v: number, nodata: number | null): boolean => Number.isFinite(v) && (nodata === null || v !== nodata);
 
 /** [lo, hi] quantiles of the valid cells, from a sorted sample of at most 100k values. */
@@ -123,7 +104,10 @@ export function costmapCells(
       }
       if (m === 0) continue;
       const c = (cj * cols + ci) * 4;
-      cellColor.set([Math.round(r / m), Math.round(g / m), Math.round(b / m), 255], c);
+      cellColor[c] = Math.round(r / m);
+      cellColor[c + 1] = Math.round(g / m);
+      cellColor[c + 2] = Math.round(b / m);
+      cellColor[c + 3] = 255;
       n++;
     }
   }
@@ -135,19 +119,19 @@ export function costmapCells(
     for (let ci = 0; ci < cols; ci++) {
       const c = (cj * cols + ci) * 4;
       if (cellColor[c + 3] === 0) continue;
-      // Counter-clockwise on the map: bottom-left, bottom-right, top-right, top-left, close.
-      const ring = [
-        (cj + 1) * (cols + 1) + ci,
-        (cj + 1) * (cols + 1) + ci + 1,
-        cj * (cols + 1) + ci + 1,
-        cj * (cols + 1) + ci,
-        (cj + 1) * (cols + 1) + ci,
-      ];
       startIndices[q] = q * 5;
-      ring.forEach((vtx, k) => {
-        positions.set(lat3.subarray(vtx * 3, vtx * 3 + 3), (q * 5 + k) * 3);
-        colors.set(cellColor.subarray(c, c + 4), (q * 5 + k) * 4);
-      });
+      // Counter-clockwise on the map: bottom-left, bottom-right, top-right, top-left, close.
+      for (let k = 0; k < 5; k++) {
+        const row = k === 2 || k === 3 ? cj : cj + 1;
+        const col = k === 1 || k === 2 ? ci + 1 : ci;
+        const vtx = (row * (cols + 1) + col) * 3;
+        const o = (q * 5 + k) * 3;
+        positions[o] = lat3[vtx]!;
+        positions[o + 1] = lat3[vtx + 1]!;
+        positions[o + 2] = lat3[vtx + 2]!;
+        const oc = (q * 5 + k) * 4;
+        for (let ch = 0; ch < 4; ch++) colors[oc + ch] = cellColor[c + ch]!;
+      }
       q++;
     }
   }

@@ -131,15 +131,45 @@ export function colorize(p: PointArrays, c: ColorParams): Uint8Array {
   }
 }
 
-/** Indices of points whose class is in `classes`, or null when every point passes. */
-export function classFilterIndices(classification: Uint8Array, classes: ReadonlySet<number>): Uint32Array | null {
+/** Noise classes: low point (7) and high noise (18). */
+export const NOISE_CLASSES: readonly number[] = [7, 18];
+/** Class 11 in LAS 1.0-1.3 data that follows USGS Lidar Base Specification v1.0: "withheld". */
+export const LEGACY_WITHHELD_CLASS = 11;
+
+/**
+ * 256-entry table: 1 for a class code to show, 0 to hide. `legacy` selects
+ * the LAS 1.0-1.3 meaning of class 11 (withheld, so noise).
+ */
+export function classKeepLut(groundOnly: boolean, hideNoise: boolean, legacy = false): Uint8Array {
+  const keep = new Uint8Array(256);
+  if (groundOnly) keep[2] = 1;
+  else keep.fill(1);
+  if (hideNoise) {
+    for (const c of NOISE_CLASSES) keep[c] = 0;
+    if (legacy) keep[LEGACY_WITHHELD_CLASS] = 0;
+  }
+  return keep;
+}
+
+/**
+ * Indices of points whose class has `keep[class] = 1` and that are not marked
+ * in `drop` (when given), or null when every point passes.
+ */
+export function classFilterIndices(classification: Uint8Array, keep: Uint8Array, drop: Uint8Array | null = null): Uint32Array | null {
   const n = classification.length;
   let m = 0;
-  for (let i = 0; i < n; i++) if (classes.has(classification[i]!)) m++;
+  for (let i = 0; i < n; i++) m += keep[classification[i]!]! & (drop ? drop[i]! ^ 1 : 1);
   if (m === n) return null;
   const idx = new Uint32Array(m);
-  for (let i = 0, j = 0; i < n; i++) if (classes.has(classification[i]!)) idx[j++] = i;
+  for (let i = 0, j = 0; i < n; i++) if (keep[classification[i]!] && !(drop && drop[i])) idx[j++] = i;
   return idx;
+}
+
+/** Sets flags[c] = 1 for each class code c that occurs. */
+export function classesPresent(classification: Uint8Array, flags: Uint8Array = new Uint8Array(256)): Uint8Array {
+  const out = flags.slice();
+  for (let i = 0; i < classification.length; i++) out[classification[i]!] = 1;
+  return out;
 }
 
 /** Gathers `size`-wide records at `idx`. */

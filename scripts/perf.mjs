@@ -1,6 +1,7 @@
 // Measures time to first points, settle time, FPS while idle and while the camera moves,
 // and peak JS heap. Run it inside the Playwright image against a running server:
 //   node scripts/perf.mjs <url> [gpu|swiftshader]
+// The URL needs `?debug` (a production build exposes window.__lidar only then).
 // GPU mode needs `docker run --gpus all -e NVIDIA_DRIVER_CAPABILITIES=all`.
 // ANGLE on EGL is used because ANGLE on Vulkan in headless Docker stops MapLibre from loading its style.
 import { chromium } from '@playwright/test';

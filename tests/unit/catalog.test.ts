@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareProjects, footprintIntersects, parseAcquisitionYear, parseCatalog, projectsInView } from '../../src/catalog/catalog';
+import { BUCKET_URL, compareProjects, footprintIntersects, isBucketUrl, parseAcquisitionYear, parseCatalog, projectsInView } from '../../src/catalog/catalog';
 import { lngLatToMercator } from '../../src/geo/mercator';
 import type { Bbox } from '../../src/geo/polygon';
 
@@ -42,7 +42,7 @@ describe('compareProjects', () => {
 function square(id: number, name: string, w: number, s: number, e: number, n: number): unknown {
   return {
     type: 'Feature',
-    properties: { id, name, count: 100, url: `https://example.test/${name}/ept.json` },
+    properties: { id, name, count: 100, url: `${BUCKET_URL}${name}/ept.json` },
     geometry: { type: 'MultiPolygon', coordinates: [[[[w, s], [e, s], [e, n], [w, n], [w, s]]]] },
   };
 }
@@ -54,6 +54,8 @@ const catalog = parseCatalog({
     square(2, 'New_2020', -105.0, 39.7, -104.8, 39.9),
     square(3, 'Far_2019', -100.1, 40.0, -100.0, 40.1),
     { type: 'Feature', properties: { id: 4, name: 'Broken' }, geometry: null },
+    { ...(square(5, 'Elsewhere_2020', -105, 39, -104, 40) as object), properties: { id: 5, name: 'Elsewhere_2020', url: 'https://evil.test/x/ept.json' } },
+    square(6, '<img src=x onerror=alert(1)>', -105, 39, -104, 40),
   ],
 });
 
@@ -64,12 +66,21 @@ function boxLngLat(w: number, s: number, e: number, n: number): Bbox {
 }
 
 describe('parseCatalog', () => {
-  it('parses footprints into EPSG:3857 and skips malformed features', () => {
+  it('parses footprints into EPSG:3857 and skips malformed or unsafe features', () => {
     expect(catalog.map((p) => p.name)).toEqual(['Old_2008', 'New_2020', 'Far_2019']);
-    expect(catalog[0]!.baseUrl).toBe('https://example.test/Old_2008');
+    expect(catalog[0]!.baseUrl).toBe(`${BUCKET_URL}Old_2008`);
     expect(catalog[0]!.year).toBe(2008);
     const [x] = lngLatToMercator(-105.1, 39.6);
     expect(catalog[0]!.bbox[0]).toBeCloseTo(x, 3);
+  });
+});
+
+describe('isBucketUrl', () => {
+  it('accepts only an ept.json directly below the 3DEP bucket', () => {
+    expect(isBucketUrl(`${BUCKET_URL}CO_Denver_2008/ept.json`)).toBe(true);
+    expect(isBucketUrl(`${BUCKET_URL}../x/ept.json`)).toBe(false);
+    expect(isBucketUrl(`${BUCKET_URL}a/b/ept.json`)).toBe(false);
+    expect(isBucketUrl('https://s3-us-west-2.amazonaws.com.evil.test/usgs-lidar-public/a/ept.json')).toBe(false);
   });
 });
 
@@ -85,7 +96,7 @@ describe('projectsInView', () => {
       features: [
         {
           type: 'Feature',
-          properties: { id: 9, name: 'Tri_2020', url: 'u/ept.json' },
+          properties: { id: 9, name: 'Tri_2020', url: `${BUCKET_URL}Tri_2020/ept.json` },
           geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [0, 1], [0, 0]]] },
         },
       ],

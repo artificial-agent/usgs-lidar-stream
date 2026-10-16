@@ -1,5 +1,5 @@
 import type { WebMercatorViewport } from '@deck.gl/core';
-import { EARTH_RADIUS } from '../geo/mercator';
+import { EARTH_RADIUS, lngLatToMercator } from '../geo/mercator';
 import type { Bbox } from '../geo/polygon';
 import type { CameraState } from '../lod/select';
 
@@ -46,10 +46,7 @@ export function viewBboxMercator(vp: WebMercatorViewport): Bbox {
     [0, vp.height],
     [vp.width, vp.height],
   ].map((p) => vp.unproject(p as [number, number]));
-  const toM = (lng: number, lat: number): [number, number] => [
-    (lng / 180) * Math.PI * EARTH_RADIUS,
-    Math.log(Math.tan(Math.PI / 4 + (Math.max(-85, Math.min(85, lat)) * Math.PI) / 360)) * EARTH_RADIUS,
-  ];
+  const toM = (lng: number, lat: number): [number, number] => lngLatToMercator(lng, Math.max(-85, Math.min(85, lat)));
   const m = pts.map((p) => toM(p[0]!, p[1]!));
   const [cx, cy] = toM(vp.longitude, vp.latitude);
   const maxR = (vp.width / S / vp.scale) * 4;

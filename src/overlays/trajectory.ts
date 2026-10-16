@@ -1,4 +1,5 @@
 /** Trajectory extraction from GeoJSON. Pure. */
+import { isRecord } from '../util/guards';
 
 export interface Trajectory {
   readonly name: string;
@@ -6,9 +7,6 @@ export interface Trajectory {
   readonly coords: Float64Array;
 }
 
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 function lineFrom(coords: unknown): Float64Array | null {
   if (!Array.isArray(coords) || coords.length < 2) return null;
