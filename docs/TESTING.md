@@ -46,6 +46,10 @@ The tests use software WebGL (SwiftShader) and a budget of 1 million points (`?b
 - A view without 3DEP data and a view at an overview zoom show the correct messages and the year legend.
 - The legend for **Surface type** lists only the classes in the view.
 - On a phone screen (390 x 844 px), the panel starts folded, and the page does not scroll sideways. The open panel leaves most of the map visible.
+- On a touch screen, all buttons, including the (i) button of the basemap credits, are at least 44 px. After a search, the panel folds.
+- On a phone in landscape (750 x 342 px and 640 x 360 px), the phone layout applies. The open panel leaves most of the map visible, and it does not cover the map buttons.
+- An empty search shows a message. After the Back button, the old search result goes away.
+- The keyboard focus does not go back to the start of the page when the intro card closes or when **Remove overlays** turns itself off.
 
 ### Live tests
 
