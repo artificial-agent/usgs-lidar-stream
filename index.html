@@ -6,7 +6,30 @@
     <link rel="icon" href="data:," />
     <title>USGS 3DEP LiDAR Stream</title>
     <style>
-      :root { --bg: rgba(12, 12, 14, 0.86); --line: #333; --muted: #9a9a9a; --accent: #8ab4f8; --warn: #f0b429; }
+      /* Design tokens. All tracks use these names; values can be tuned, names stay. */
+      :root {
+        color-scheme: dark;
+        --bg: rgba(14, 16, 21, 0.92);           /* floating boxes and panel */
+        --surface: #1c2029;                     /* inputs, buttons */
+        --surface-hover: #262b36;
+        --line: #333a46;                        /* separators */
+        --border: #6b7385;                      /* control borders, >= 3:1 against --bg */
+        --text: #e8eaed;
+        --muted: #a9b0bc;                       /* secondary text, >= 4.5:1 against --bg */
+        --accent: #5cc8e0;
+        --accent-text: #06141a;                 /* text on --accent */
+        --warn: #f0b429;
+        --danger: #ff7b72;
+        --radius: 8px;
+        --radius-sm: 5px;
+        --font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        --font-small: 12.5px;
+        --target: 32px;                         /* min control height, fine pointer */
+        --gap: 8px;
+        --shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+        accent-color: var(--accent);
+      }
+      @media (pointer: coarse) { :root { --target: 44px; } }
       html, body { margin: 0; height: 100%; width: 100%; overflow: hidden; }
       body { font: 12px/1.4 system-ui, sans-serif; background: #111; color: #e6e6e6; }
       button, input, select { font: inherit; }
@@ -82,6 +105,8 @@
         #scale { display: none; }
         #notice { top: auto; bottom: 112px; }
       }
+
+      /* === Map track styles: readout, notice actions, progress, WebGL message (map agent adds rules below) === */
     </style>
   </head>
   <body>

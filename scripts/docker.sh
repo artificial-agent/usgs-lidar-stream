@@ -12,6 +12,7 @@ exec docker run --rm $TTY_FLAGS \
   --ipc host \
   -e HOME=/tmp/home \
   -e CI="${CI:-}" \
+  -e E2E_PORT="${E2E_PORT:-}" \
   -v usgs-lidar-stream-npm-cache:/tmp/home/.npm \
   -v "$ROOT":/app -w /app \
   "$IMAGE" "$@"
