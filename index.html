@@ -42,11 +42,12 @@
         --font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
         --font-small: 12.5px;
         --target: 32px;                         /* min control height, fine pointer */
+        --attrib-btn: 24px;                     /* basemap credits (i) button */
         --gap: 8px;
         --shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
         accent-color: var(--accent);
       }
-      @media (pointer: coarse) { :root { --target: 44px; } }
+      @media (pointer: coarse) { :root { --target: 44px; --attrib-btn: 44px; } }
       html, body { margin: 0; height: 100%; width: 100%; overflow: hidden; }
       body { font: var(--font); background: #111; color: var(--text); -webkit-text-size-adjust: 100%; }
       button, input, select { font: inherit; color: inherit; }
@@ -254,14 +255,17 @@
       .intro-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
       .intro-foot a { display: inline-flex; align-items: center; min-height: var(--target); }
 
-      /* Phone: the panel is a sheet at the bottom; the map controls move to the top right. */
-      @media (max-width: 640px) {
+      /*
+       * Phone: the panel is a sheet at the bottom; the map controls move to the top right.
+       * Also a phone in landscape (a short touch screen). src/ui/controls.ts (PHONE_LAYOUT_QUERY) uses the same query.
+       */
+      @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
         /* Above the basemap attribution, which must stay visible. */
         #panel {
-          top: auto; bottom: 40px; left: 8px; right: 8px; width: auto;
+          top: auto; bottom: calc(var(--attrib-btn) + 16px); left: 8px; right: 8px; width: auto;
           /* Never under the map controls (5 buttons and 2 gaps, from the top). */
-          max-height: min(52vh, calc(100vh - 72px - 5 * max(34px, var(--target))));
-          max-height: min(52dvh, calc(100dvh - 72px - 5 * max(34px, var(--target))));
+          max-height: min(52vh, calc(100vh - 48px - var(--attrib-btn) - 5 * max(34px, var(--target))));
+          max-height: min(52dvh, calc(100dvh - 48px - var(--attrib-btn) - 5 * max(34px, var(--target))));
         }
         #panel .subtitle { display: none; }
         #map-controls { top: 8px; right: 8px; left: auto; bottom: auto; align-items: flex-end; }
@@ -273,6 +277,17 @@
         .intro-try { margin-top: 12px; }
         .intro-places { margin-bottom: 12px; }
         .intro-places .btn { min-height: var(--target); padding: 6px 10px; }
+      }
+      /*
+       * Phone in landscape: the screen is short. The sheet takes the bottom left, clear of the map
+       * controls on the right and of the basemap credits, so that most of the map stays visible.
+       */
+      @media (max-height: 500px) and (pointer: coarse) {
+        #panel {
+          bottom: 8px; right: auto; width: min(360px, calc(100vw - 24px - max(34px, var(--target))));
+          max-height: min(60vh, calc(100vh - 16px));
+          max-height: min(60dvh, calc(100dvh - 16px));
+        }
       }
 
       /* === Map track styles: readout, notice actions, progress, WebGL message (map agent adds rules below) === */
@@ -328,8 +343,18 @@
       #map .maplibregl-ctrl-attrib a { color: var(--muted); }
       #map .maplibregl-ctrl-attrib a:hover { color: var(--text); }
       #map .maplibregl-ctrl-attrib-button { filter: invert(1); background-color: transparent; }
+      /* A touch screen: the (i) button is a 44 px target; the icon keeps its size. */
+      @media (pointer: coarse) {
+        /* 12 + 20 (one line of text) + 12 = 44 px, the size of the button. */
+        #map .maplibregl-ctrl-attrib.maplibregl-compact { padding: 12px var(--attrib-btn) 12px 0; border-radius: calc(var(--attrib-btn) / 2); }
+        #map .maplibregl-ctrl-attrib.maplibregl-compact-show { padding: 12px calc(var(--attrib-btn) + 4px) 12px 14px; }
+        #map .maplibregl-ctrl-attrib-button {
+          width: var(--attrib-btn); height: var(--attrib-btn); border-radius: calc(var(--attrib-btn) / 2);
+          background-position: center; background-repeat: no-repeat; background-size: 24px 24px;
+        }
+      }
 
-      @media (max-width: 640px) {
+      @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
         #left { max-width: calc(100vw - 64px); }
         /* At the top, clear of the map buttons; the status line hides while a notice shows. */
         #notice { top: 8px; bottom: auto; left: 8px; right: 52px; transform: none; max-width: none; flex-wrap: wrap; }

@@ -252,14 +252,48 @@ test.describe('on a touch screen', () => {
     await page.locator('#panel-toggle').click();
     await expect(page.locator('#hint')).toContainText('Pinch to zoom');
     await page.evaluate(() => document.querySelectorAll('#panel details').forEach((d) => ((d as HTMLDetailsElement).open = true)));
+    await expect(page.locator('.maplibregl-ctrl-attrib-button')).toBeVisible();
     const small = await page.evaluate(() =>
       [...document.querySelectorAll<HTMLElement>('#panel button, #panel select, #panel input:not([type=file]):not([type=checkbox]), #panel summary, #panel label.check, #panel label.file, #map-controls button')]
         .filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().height < 44)
         .map((e) => `${e.id || e.textContent?.trim()}: ${e.getBoundingClientRect().height}`),
     );
     expect(small).toEqual([]);
+    // The (i) button of the basemap credits: 44 px in both directions, and the open sheet does not cover it.
+    const attrib = (await page.locator('.maplibregl-ctrl-attrib-button').boundingBox())!;
+    expect(attrib.width).toBeGreaterThanOrEqual(44);
+    expect(attrib.height).toBeGreaterThanOrEqual(44);
+    expect(await onTop(page, '.maplibregl-ctrl-attrib-button')).toBe(true);
   });
 });
+
+for (const size of [
+  { width: 750, height: 342 },
+  { width: 640, height: 360 },
+]) {
+  test.describe(`on a phone in landscape, ${size.width} x ${size.height}`, () => {
+    test.use({ viewport: size, isMobile: true, hasTouch: true });
+
+    test('uses the phone layout, starts folded and leaves most of the map visible', async ({ page }) => {
+      await mockWorld(page);
+      await page.goto(`/?budget=1${DENVER}`);
+      await expect(page.locator('#panel-toggle')).toHaveText('Settings');
+      await expect(page.locator('#panel-body')).toBeHidden();
+      // The map buttons are at the top right.
+      const zoomIn = (await page.locator('#zoom-in').boundingBox())!;
+      expect(zoomIn.x).toBeGreaterThan(size.width / 2);
+      expect(zoomIn.y).toBeLessThan(20);
+      await page.locator('#panel-toggle').click();
+      await expect(page.locator('#panel-body')).toBeVisible();
+      await page.evaluate(() => document.querySelectorAll('#panel details').forEach((d) => ((d as HTMLDetailsElement).open = true)));
+      const open = (await page.locator('#panel').boundingBox())!;
+      expect(open.width * open.height).toBeLessThan(0.4 * size.width * size.height);
+      for (const id of ['#zoom-in', '#zoom-out', '#compass', '#view-2d', '#view-3d', '#panel-toggle', '.maplibregl-ctrl-attrib-button']) expect(await onTop(page, id), id).toBe(true);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+    });
+  });
+}
 
 test('shows the intro card on the first visit; Esc closes it without a camera move', async ({ page }) => {
   const errors = collectErrors(page);

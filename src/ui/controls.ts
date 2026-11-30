@@ -105,6 +105,18 @@ export interface ControlHandlers {
   readonly clearOverlays: () => void;
 }
 
+/**
+ * The phone layout: a narrow screen, or a short touch screen (a phone in
+ * landscape). The panel is then a sheet over the map. index.html uses the
+ * same media query.
+ */
+export const PHONE_LAYOUT_QUERY = '(max-width: 640px), (max-height: 500px) and (pointer: coarse)';
+
+/** True while the phone layout is active. */
+export function isPhoneLayout(): boolean {
+  return window.matchMedia(PHONE_LAYOUT_QUERY).matches;
+}
+
 /** Controls that change only how points look; the overview shows survey outlines, not points. */
 const POINT_LOOK_CONTROLS = ['color-mode', 'shading', 'ground-only', 'hide-noise', 'point-size', 'adaptive-size'] as const;
 
@@ -267,7 +279,7 @@ export function bindControls(settings: Settings, h: ControlHandlers): void {
   showHint();
   coarse.addEventListener('change', showHint);
 
-  // The panel folds; on a narrow screen it starts folded, so that the map shows.
+  // The panel folds; in the phone layout it starts folded, so that the map shows.
   const panel = byId('panel', HTMLElement);
   const toggle = byId('panel-toggle', HTMLButtonElement);
   const setOpen = (open: boolean): void => {
@@ -276,7 +288,7 @@ export function bindControls(settings: Settings, h: ControlHandlers): void {
     toggle.title = open ? 'Hide the settings' : 'Show the settings';
     toggle.setAttribute('aria-expanded', String(open));
   };
-  setOpen(!window.matchMedia('(max-width: 640px)').matches);
+  setOpen(!isPhoneLayout());
   toggle.onclick = () => setOpen(panel.classList.contains('collapsed'));
 
   bound = true;
