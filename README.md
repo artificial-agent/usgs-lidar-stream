@@ -3,7 +3,7 @@
 [![CI](https://github.com/artificial-agent/usgs-lidar-stream/actions/workflows/ci.yml/badge.svg)](https://github.com/artificial-agent/usgs-lidar-stream/actions/workflows/ci.yml)
 **[Open the live demo](https://artificial-agent.github.io/usgs-lidar-stream/)**
 
-[![LiDAR Explorer: a 3D point cloud from USGS laser scans on a dark map](docs/images/hero.jpg)](https://artificial-agent.github.io/usgs-lidar-stream/)
+[![LiDAR Explorer: the Grand Canyon as a 3D point cloud, colored by height](docs/images/hero.jpg)](https://artificial-agent.github.io/usgs-lidar-stream/)
 
 LiDAR Explorer shows 3D laser scans of the United States on a map in your web browser.
 
@@ -19,6 +19,7 @@ Click a link to open the live demo at that place.
 
 | Place | What to look at |
 |---|---|
+| [Grand Canyon, Arizona](https://artificial-agent.github.io/usgs-lidar-stream/#-112.05000,36.08500,13.20,60,0) | Canyon walls and cliffs in 3D. The color shows the height. |
 | [Downtown Denver, Colorado](https://artificial-agent.github.io/usgs-lidar-stream/#-104.99000,39.74000,15.00,45,0) | Tall buildings in 3D. Surveys from 2008 to 2020 cover the city, and the app shows the newest data. |
 | [Pike National Forest, Colorado](https://artificial-agent.github.io/usgs-lidar-stream/#-105.23000,39.26000,15.50,55,20) | Trees on mountain ridges. Turn on **Bare ground only** to hide the trees. |
 | [A survey boundary south of Denver](https://artificial-agent.github.io/usgs-lidar-stream/#-105.20000,39.38300,14.50,0,0) | A 2020 survey meets a 2016 survey without a gap. Set **Color by** to **Survey** to see the boundary. |
