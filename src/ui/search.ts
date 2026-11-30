@@ -10,14 +10,23 @@ export interface SearchElements {
 
 const placeText = (p: Place): string => `${p.label} (${placeKindLabel(p.kind)})`;
 
+/** The answer to a search without text. */
+export const EMPTY_SEARCH_MESSAGE = 'Type a town, a state, or a ZIP code.';
+
+export interface SearchControl {
+  /** Removes the result or message and stops a running search: the camera moved by other means (Back, a jump). */
+  clear(): void;
+}
+
 /**
  * Place search. One Nominatim request per Enter or Go, at most one per second
  * (Nominatim usage policy), and none for a query that was asked before (cache).
  * The first match moves the camera; the other matches stay in a folded list.
  * A new search, a change of the text or a new focus on the field clears the
- * old result, so no message stays after it is out of date.
+ * old result, so no message stays after it is out of date. The caller clears
+ * it when the camera moves by other means.
  */
-export function bindSearch(e: SearchElements, goTo: (p: Place) => void, cache: GeocodeCache = new GeocodeCache()): void {
+export function bindSearch(e: SearchElements, goTo: (p: Place) => void, cache: GeocodeCache = new GeocodeCache()): SearchControl {
   let abort: AbortController | null = null;
   let lastAt = -Infinity;
   let busy = false;
@@ -73,7 +82,8 @@ export function bindSearch(e: SearchElements, goTo: (p: Place) => void, cache: G
     abort?.abort();
     const url = buildGeocodeUrl(query);
     if (!url) {
-      clear();
+      places = [];
+      message(EMPTY_SEARCH_MESSAGE, 'msg');
       return;
     }
     const ctrl = new AbortController();
@@ -121,4 +131,12 @@ export function bindSearch(e: SearchElements, goTo: (p: Place) => void, cache: G
   e.input.addEventListener('focus', () => {
     if (!busy && e.results.childElementCount > 0) clear();
   });
+  return {
+    clear: () => {
+      abort?.abort();
+      abort = null;
+      busy = false;
+      clear();
+    },
+  };
 }

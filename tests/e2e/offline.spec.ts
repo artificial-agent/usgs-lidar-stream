@@ -265,6 +265,24 @@ test.describe('on a touch screen', () => {
     expect(attrib.height).toBeGreaterThanOrEqual(44);
     expect(await onTop(page, '.maplibregl-ctrl-attrib-button')).toBe(true);
   });
+
+  test('folds the sheet after a search, so that the map shows the place', async ({ page }) => {
+    await mockNominatim(page);
+    await mockWorld(page);
+    await page.goto(`/?budget=1${DENVER}`);
+    await page.locator('#panel-toggle').click();
+    await expect(page.locator('#panel-body')).toBeVisible();
+    await page.fill('#search-input', 'Springfield');
+    await page.press('#search-input', 'Enter');
+    await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#-89\.65000,39\.80000/);
+    await expect(page.locator('#panel-body')).toBeHidden();
+    await expect(page.locator('#panel-toggle')).toHaveText('Settings');
+    // The focus does not stay on the hidden search field.
+    await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('panel-toggle');
+    // Open again: the result is there.
+    await page.locator('#panel-toggle').click();
+    await expect(page.locator('#search-results')).toContainText('Showing: Springfield, Sangamon County');
+  });
 });
 
 for (const size of [
@@ -374,7 +392,8 @@ test('the panel never covers the map controls on a short laptop screen', async (
   for (const id of ['#zoom-in', '#zoom-out', '#compass', '#view-2d', '#view-3d']) expect(await onTop(page, id)).toBe(true);
 });
 
-test('search folds the other matches, clears old messages and asks Nominatim once per query', async ({ page }) => {
+/** Nominatim answers three Springfields, and nothing for "xyzzy". Returns the request count. */
+async function mockNominatim(page: Page): Promise<() => number> {
   let requests = 0;
   const answer = [
     ['Springfield, Sangamon County, Illinois', -89.65, 39.8],
@@ -386,13 +405,18 @@ test('search folds the other matches, clears old messages and asks Nominatim onc
     const empty = new URL(r.request().url()).searchParams.get('q') === 'xyzzy';
     return r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify(empty ? [] : answer) });
   });
+  return () => requests;
+}
+
+test('search folds the other matches, clears old messages and asks Nominatim once per query', async ({ page }) => {
+  const requests = await mockNominatim(page);
   await mockWorld(page);
   await page.goto(`/${DENVER}`);
   const results = page.locator('#search-results');
   await page.fill('#search-input', 'xyzzy');
   await page.press('#search-input', 'Enter');
   await expect(results).toContainText('No place in the United States matches');
-  // A changed text removes the old message; so does an empty search.
+  // A changed text removes the old message.
   await page.fill('#search-input', 'Springfield');
   await expect(results).toBeEmpty();
   await page.press('#search-input', 'Enter');
@@ -406,10 +430,18 @@ test('search folds the other matches, clears old messages and asks Nominatim onc
   // The same query again: from the cache.
   await page.press('#search-input', 'Enter');
   await expect(results).toContainText('Showing: Springfield, Sangamon County');
-  expect(requests).toBe(2);
+  expect(requests()).toBe(2);
+  // On a large screen the panel stays open.
+  await expect(page.locator('#panel-body')).toBeVisible();
+  // Back: the camera leaves the place, and the old result goes.
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#-123\.02000,44\.05000/);
+  await expect(results).toBeEmpty();
+  // An empty search says what to type.
   await page.fill('#search-input', '');
   await page.press('#search-input', 'Enter');
-  await expect(results).toBeEmpty();
+  await expect(results).toHaveText('Type a town, a state, or a ZIP code.');
+  expect(requests()).toBe(2);
 });
 
 test('Your data: plain errors next to the file input, a coverage warning, and a note for a clamped Max points', async ({ page }) => {

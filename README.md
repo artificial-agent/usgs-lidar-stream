@@ -80,7 +80,7 @@ The script uses the host network of Docker, so that your browser can open the de
 
 ### Controls
 
-The panel shows the most important controls at the top. The other controls are in three sections: **Display**, **Quality**, and **Your data**. These sections are closed at the start. Click a section title to open it. On a phone, the panel is at the bottom of the screen and starts closed.
+The panel shows the most important controls at the top. The other controls are in three sections: **Display**, **Quality**, and **Your data**. These sections are closed at the start. Click a section title to open it. On a phone, the panel is at the bottom of the screen and starts closed. After a search, a jump, or **Load example**, the panel on a phone closes, so that you see the map.
 
 | Control | Function |
 |---|---|

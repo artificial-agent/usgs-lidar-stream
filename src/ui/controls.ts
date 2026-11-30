@@ -117,6 +117,23 @@ export function isPhoneLayout(): boolean {
   return window.matchMedia(PHONE_LAYOUT_QUERY).matches;
 }
 
+/** Opens or folds the panel; set by bindControls. */
+let setPanel: ((open: boolean) => void) | null = null;
+
+/** Opens or folds the panel. Does nothing before bindControls. */
+export function setPanelOpen(open: boolean): void {
+  setPanel?.(open);
+}
+
+/**
+ * Folds the panel in the phone layout, so that the map shows the result of
+ * an action (a search, a jump, the example). On a larger screen the panel
+ * stays as it is.
+ */
+export function foldPanelOnPhone(): void {
+  if (isPhoneLayout()) setPanelOpen(false);
+}
+
 /** Controls that change only how points look; the overview shows survey outlines, not points. */
 const POINT_LOOK_CONTROLS = ['color-mode', 'shading', 'ground-only', 'hide-noise', 'point-size', 'adaptive-size'] as const;
 
@@ -281,14 +298,19 @@ export function bindControls(settings: Settings, h: ControlHandlers): void {
 
   // The panel folds; in the phone layout it starts folded, so that the map shows.
   const panel = byId('panel', HTMLElement);
+  const body = byId('panel-body', HTMLDivElement);
   const toggle = byId('panel-toggle', HTMLButtonElement);
   const setOpen = (open: boolean): void => {
+    // The focus must not stay on a control that the fold hides: it goes to the toggle.
+    const focusInBody = !open && body.contains(document.activeElement);
     panel.classList.toggle('collapsed', !open);
     toggle.textContent = open ? 'Hide' : 'Settings';
     toggle.title = open ? 'Hide the settings' : 'Show the settings';
     toggle.setAttribute('aria-expanded', String(open));
+    if (focusInBody) toggle.focus({ preventScroll: true });
   };
   setOpen(!isPhoneLayout());
+  setPanel = setOpen;
   toggle.onclick = () => setOpen(panel.classList.contains('collapsed'));
 
   bound = true;

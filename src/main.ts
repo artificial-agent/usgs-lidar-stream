@@ -23,7 +23,7 @@ import { NodeRenderCache, type NodeStyle } from './render/nodeData';
 import { NODE_LAYER_PREFIX, nodeLayer, type NodeRenderData } from './render/pointLayer';
 import { SceneReference } from './render/sceneRef';
 import { createMapDeckView, supportsWebGL2 } from './render/view';
-import { bindControls, DEFAULT_SETTINGS, setFileMessage, setOverlayState, setOverview, type Settings } from './ui/controls';
+import { bindControls, DEFAULT_SETTINGS, foldPanelOnPhone, setFileMessage, setOverlayState, setOverview, type Settings } from './ui/controls';
 import { byId, el } from './ui/dom';
 import { formatHud, statusAnnouncement, viewStatus, type StatusState } from './ui/hud';
 import { bindIntro } from './ui/intro';
@@ -247,6 +247,8 @@ function onUrlChange(): void {
   const vs = parseHash(location.hash);
   if (!vs || (location.hash === urlHandled.hash && performance.now() - urlHandled.at < 500)) return;
   urlHandled = { hash: location.hash, at: performance.now() };
+  // "Showing: <place>" no longer describes the view.
+  placeSearch.clear();
   navigateTo(vs, { animate: true });
 }
 window.addEventListener('popstate', onUrlChange);
@@ -284,17 +286,28 @@ function nearestSurveyView(): MapViewState | null {
   return surveyView(near.survey, mercatorToLngLat(inside ? ix : near.x, inside ? iy : near.y));
 }
 
+/**
+ * A jump that the search did not make (a notice button, a survey outline, an
+ * intro place): the search result no longer describes the view, and in the
+ * phone layout the panel folds so that the map shows where the camera goes.
+ */
+function goToView(vs: MapViewState): void {
+  placeSearch.clear();
+  foldPanelOnPhone();
+  navigateTo(vs, { push: true, animate: true });
+}
+
 function runNoticeAction(a: NoticeAction): void {
   switch (a) {
     case 'retry':
       void loadCatalog();
       return;
     case 'zoom-in':
-      navigateTo({ ...viewState, zoom: Math.max(EXPLORE_ZOOM, viewState.zoom), pitch: 45 }, { push: true, animate: true });
+      goToView({ ...viewState, zoom: Math.max(EXPLORE_ZOOM, viewState.zoom), pitch: 45 });
       return;
     case 'nearest': {
       const vs = nearestSurveyView();
-      if (vs) navigateTo(vs, { push: true, animate: true });
+      if (vs) goToView(vs);
     }
   }
 }
@@ -628,7 +641,7 @@ function onClick(info: PickingInfo | null, x: number, y: number): void {
   const p = info?.layer?.id === 'footprints' && f?.properties?.name ? byName.get(f.properties.name) : undefined;
   if (p) {
     const at = info?.coordinate ? ([info.coordinate[0]!, info.coordinate[1]!] as const) : mercatorToLngLat((p.bbox[0] + p.bbox[2]) / 2, (p.bbox[1] + p.bbox[3]) / 2);
-    navigateTo(surveyView(p, at), { push: true, animate: true });
+    goToView(surveyView(p, at));
     return;
   }
   showReadout(info ? readoutOf(info, null) : null, x, y);
@@ -665,21 +678,27 @@ function warnOutsideSurveys(kind: OverlayKind, name: string, box: LngLatBox | nu
   if (box && catalog.length > 0 && outsideAllSurveys(box, catalog.map((p) => p.bbox))) setFileMessage(kind, { text: outsideMessage(kind, name), level: 'warn' });
 }
 
-async function setTrajectories(name: string, text: string, fly: boolean): Promise<void> {
+/** Loads a GPS track; true when it loaded. With `fly`, the camera goes to it. */
+async function setTrajectories(name: string, text: string, fly: boolean): Promise<boolean> {
   setFileMessage('trajectory', null);
   let readers: Awaited<ReturnType<typeof overlayReaders>>;
   try {
     readers = await overlayReaders();
   } catch (e) {
-    return overlayError('trajectory', READER_FAILED, e);
+    overlayError('trajectory', READER_FAILED, e);
+    return false;
   }
   let t: ReturnType<typeof readers.parseTrajectoryText>;
   try {
     t = readers.parseTrajectoryText(name, text);
   } catch (e) {
-    return overlayError('trajectory', overlayErrorMessage('trajectory', name, e), e);
+    overlayError('trajectory', overlayErrorMessage('trajectory', name, e), e);
+    return false;
   }
-  if (t.length === 0) return overlayError('trajectory', noLinesMessage(name));
+  if (t.length === 0) {
+    overlayError('trajectory', noLinesMessage(name));
+    return false;
+  }
   trajectoryFileName = name;
   overlays.setTrajectories(t, engine?.renderedNodes ?? [], performance.now());
   overlaysChanged();
@@ -687,25 +706,31 @@ async function setTrajectories(name: string, text: string, fly: boolean): Promis
   warnOutsideSurveys('trajectory', name, b);
   if (fly && b) {
     const vp = viewport().fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 80 });
+    placeSearch.clear();
     navigateTo({ longitude: vp.longitude, latitude: vp.latitude, zoom: Math.min(17, vp.zoom), pitch: 50, bearing: 0 }, { push: true, animate: true });
   }
+  return true;
 }
 
-async function setCostmap(name: string, buf: ArrayBuffer): Promise<void> {
+/** Loads a cost map; true when it loaded. */
+async function setCostmap(name: string, buf: ArrayBuffer): Promise<boolean> {
   setFileMessage('costmap', null);
   let readers: Awaited<ReturnType<typeof overlayReaders>>;
   try {
     readers = await overlayReaders();
   } catch (e) {
-    return overlayError('costmap', READER_FAILED, e);
+    overlayError('costmap', READER_FAILED, e);
+    return false;
   }
   try {
     const c = await readers.loadCostmap(name, buf);
     overlays.setCostmap(c, engine?.renderedNodes ?? [], performance.now());
     overlaysChanged();
     warnOutsideSurveys('costmap', name, boxOfCorners(c.corners));
+    return true;
   } catch (e) {
     overlayError('costmap', overlayErrorMessage('costmap', name, e), e);
+    return false;
   }
 }
 
@@ -714,8 +739,10 @@ async function loadSampleOverlays(): Promise<void> {
   try {
     const [traj, tif] = await Promise.all([fetch(`${base}samples/trajectory.geojson`), fetch(`${base}samples/costmap.tif`)]);
     if (!traj.ok || !tif.ok) throw new Error(`HTTP ${traj.ok ? tif.status : traj.status}`);
-    await setCostmap('costmap.tif', await tif.arrayBuffer());
-    await setTrajectories('trajectory.geojson', await traj.text(), true);
+    const costmap = await setCostmap('costmap.tif', await tif.arrayBuffer());
+    const track = await setTrajectories('trajectory.geojson', await traj.text(), true);
+    // On a phone the open panel would hide the example: it folds. After an error it stays open, with the message.
+    if (costmap && track) foldPanelOnPhone();
   } catch (e) {
     console.warn(e);
     status('Could not load the example. Check the internet connection and try again.');
@@ -738,9 +765,11 @@ function goToPlace(p: Place): void {
   const zoom = placeZoom(p, fit);
   // Tilt only where points stream; a state-wide view shows the footprints from above.
   navigateTo({ longitude, latitude, zoom, pitch: zoom >= minZoom ? 45 : 0, bearing: 0 }, { push: true, animate: true });
+  // On a phone the open panel would hide the place.
+  foldPanelOnPhone();
 }
 
-bindSearch({ form: byId('search', HTMLFormElement), input: byId('search-input', HTMLInputElement), results: byId('search-results', HTMLDivElement) }, goToPlace);
+const placeSearch = bindSearch({ form: byId('search', HTMLFormElement), input: byId('search-input', HTMLInputElement), results: byId('search-results', HTMLDivElement) }, goToPlace);
 bindControls(settings, {
   changed: () => {
     updateLegend();
@@ -750,8 +779,12 @@ bindControls(settings, {
     engine?.setOptions(o);
     writeSettings();
   },
-  trajectoryFile: async (f) => setTrajectories(f.name, await f.text(), true),
-  costmapFile: async (f) => setCostmap(f.name, await f.arrayBuffer()),
+  trajectoryFile: async (f) => {
+    await setTrajectories(f.name, await f.text(), true);
+  },
+  costmapFile: async (f) => {
+    await setCostmap(f.name, await f.arrayBuffer());
+  },
   sampleOverlays: loadSampleOverlays,
   clearOverlays: () => {
     overlays.clear();
@@ -770,7 +803,7 @@ bindIntro(
     close: [byId('intro-close', HTMLButtonElement), byId('intro-start', HTMLButtonElement)],
     open: byId('about-open', HTMLButtonElement),
   },
-  { goTo: (vs) => navigateTo(vs, { push: true, animate: true }) },
+  { goTo: goToView },
 );
 
 if (import.meta.env.DEV || debug) window.__lidar = { stats, jumpTo: (vs) => view.jumpTo(vs), navigateTo, loadSampleOverlays };
