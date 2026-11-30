@@ -2,9 +2,32 @@
   "name": "usgs-lidar-stream",
   "version": "0.1.0",
   "private": true,
-  "description": "Browser viewer that streams USGS 3DEP LiDAR (EPT on AWS) as one continuous zoomable point cloud",
+  "description": "LiDAR Explorer: a browser viewer that shows USGS 3DEP laser scans as one continuous 3D point cloud on a map, with no server",
+  "keywords": [
+    "lidar",
+    "point-cloud",
+    "usgs",
+    "3dep",
+    "ept",
+    "laz",
+    "deck.gl",
+    "maplibre",
+    "webgl"
+  ],
+  "homepage": "https://artificial-agent.github.io/usgs-lidar-stream/",
+  "bugs": {
+    "url": "https://github.com/artificial-agent/usgs-lidar-stream/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/artificial-agent/usgs-lidar-stream.git"
+  },
   "license": "MIT",
+  "author": "artificial-agent",
   "type": "module",
+  "engines": {
+    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

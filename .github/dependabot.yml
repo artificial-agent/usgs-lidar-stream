@@ -1,0 +1,28 @@
+# Monthly dependency updates, grouped to keep the number of pull requests low.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      # A Playwright update must also change the Docker image tag in
+      # .github/workflows/ci.yml and scripts/docker.sh, so it gets its own pull request.
+      playwright:
+        patterns:
+          - "@playwright/test"
+      # Minor and patch updates in one pull request. Major updates come one by one.
+      npm-minor-and-patch:
+        patterns:
+          - "*"
+        update-types:
+          - minor
+          - patch
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns:
+          - "*"
