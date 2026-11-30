@@ -2,6 +2,8 @@
 
 This browser viewer streams USGS 3DEP LiDAR from the public AWS bucket as one continuous point cloud. You pan and zoom a map of the U.S. The viewer loads the points for the area on the screen. The detail increases when you zoom in. The viewer selects the collection projects itself, and it crosses project boundaries without a visible gap.
 
+**Live demo:** https://artificial-agent.github.io/usgs-lidar-stream/ (a GitHub Pages build of `master`).
+
 You can also show your own data on the point cloud:
 
 - GPS trajectories (GeoJSON, KML, GPX). The viewer drapes the lines on the point-cloud ground.
@@ -33,6 +35,7 @@ scripts/docker.sh npm run dev
 | `npm run dev` | Starts the Vite dev server on port 5173. |
 | `npm run build` | Does a type check and writes the production bundle to `dist/`. |
 | `npm run preview` | Serves `dist/` on port 4173. |
+| `npm run build -- --base=/usgs-lidar-stream/` | Writes a bundle for a site below a subpath, as for GitHub Pages. The workflow `.github/workflows/pages.yml` runs this build and deploys it on each push to `master`. |
 | `npm test` | Runs the unit tests (Vitest). |
 | `npm run test:e2e` | Runs all headless browser tests (Playwright). The tests start the dev server. |
 | `npm run test:e2e:offline` | Runs only the offline browser tests. They use fixtures in place of the external services. |
