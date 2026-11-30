@@ -2,8 +2,8 @@ import type { MapViewState } from '@deck.gl/core';
 
 /** Application settings that are not user controls. One place, so that no magic number hides in a module. */
 
-/** Project index, built by scripts/build-catalog.mjs and served with the app. */
-export const CATALOG_PATH = 'catalog.geojson';
+/** Project index, built by scripts/build-catalog.mjs and served with the app (index.html preloads it). */
+export const CATALOG_PATH = 'catalog.json';
 export const BASEMAP_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
 
 /** Downtown Denver, tilted: several overlapping projects (2008 to 2020) and tall buildings. */

@@ -4,7 +4,7 @@
  * holds the UI state and the render loop.
  */
 import { WebMercatorViewport, type Layer, type MapViewState, type PickingInfo } from '@deck.gl/core';
-import { parseCatalog, type Catalog, type ProjectEntry } from './catalog/catalog';
+import { decodeCatalog, parseCatalog, type Catalog, type ProjectEntry } from './catalog/catalog';
 import { buildMagmaLut, buildViridisLut } from './color/colormap';
 import { ASPRS_CLASSES, buildClassificationLut, classKeepLut } from './color/modes';
 import { BASEMAP_STYLE, CATALOG_PATH, DEFAULT_VIEW, TIMING, workerCount } from './config';
@@ -31,7 +31,6 @@ import { viewNotice, type CatalogState } from './ui/notice';
 import { formatPointInfo, formatProjectInfo } from './ui/readout';
 import { bindSearch } from './ui/search';
 import { formatHash, hasDebug, parseBudget, parseHash } from './ui/url';
-import { isRecord } from './util/guards';
 import { DecodePool } from './worker/pool';
 
 /** Stats for the HUD, the Playwright tests and scripts/perf.mjs. */
@@ -490,15 +489,13 @@ async function loadCatalog(): Promise<void> {
   catalogState = { status: 'loading' };
   updateNotice();
   try {
-    const json = await fetchJson(`${import.meta.env.BASE_URL}${CATALOG_PATH}`);
+    const json = decodeCatalog(await fetchJson(`${import.meta.env.BASE_URL}${CATALOG_PATH}`));
     catalog = parseCatalog(json);
     byName = new Map(catalog.map((p) => [p.name, p]));
     projectById = new Map(catalog.map((p) => [p.id, p]));
     // Keep the WGS84 geometry for display; add the parsed year for colour and labels.
-    const features = isRecord(json) && Array.isArray(json.features) ? (json.features as unknown[]) : [];
-    const display = features.flatMap((f) => {
-      if (!isRecord(f) || !isRecord(f.properties)) return [];
-      const p = byName.get(String(f.properties.name));
+    const display = json.features.flatMap((f) => {
+      const p = byName.get(f.properties.name);
       return p ? [{ ...f, properties: { ...f.properties, year: p.year } }] : [];
     });
     footprints = new FootprintLayers(catalog, display, elevationLut);
