@@ -75,6 +75,7 @@ const dom = {
   progress: byId('progress', HTMLDivElement),
   hud: byId('hud', HTMLDivElement),
   readout: byId('readout', HTMLDivElement),
+  panel: byId('panel', HTMLElement),
   notice: byId('notice', HTMLDivElement),
   noticeText: byId('notice-text', HTMLSpanElement),
   noticeAction: byId('notice-action', HTMLButtonElement),
@@ -579,13 +580,15 @@ function hudText(): string {
 
 // --- Point readout ----------------------------------------------------------
 
-/** Shows the readout as a tooltip next to the pointer at (x, y), canvas pixels; null hides it. */
+/** Shows the readout as a tooltip next to the pointer at (x, y), canvas pixels; null hides it. It keeps clear of the panel. */
 function showReadout(lines: readonly ReadoutLine[] | null, x = 0, y = 0): void {
   dom.readout.hidden = lines === null;
   if (!lines) return;
   dom.readout.replaceChildren(...lines.map((l) => el('div', l.kind ?? '', l.text)));
   const box = dom.deck.getBoundingClientRect();
-  const [left, top] = tooltipPosition(box.left + x, box.top + y, dom.readout.offsetWidth, dom.readout.offsetHeight, window.innerWidth, window.innerHeight);
+  const panel = dom.panel.getBoundingClientRect();
+  const avoid = panel.width > 0 ? panel : null;
+  const [left, top] = tooltipPosition(box.left + x, box.top + y, dom.readout.offsetWidth, dom.readout.offsetHeight, window.innerWidth, window.innerHeight, avoid);
   dom.readout.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
 }
 // A lifted finger also "leaves": only a mouse or a pen that leaves the map hides the readout.

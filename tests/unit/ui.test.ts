@@ -128,6 +128,24 @@ describe('readout', () => {
     // Never off screen.
     expect(tooltipPosition(5, 5, 400, 80, 300, 800)[0]).toBe(8);
   });
+  it('keeps the tooltip clear of the settings panel', () => {
+    // The desktop panel: 280 px wide at the top right of a 1280 x 800 screen.
+    const panel = { left: 992, top: 8, right: 1272, bottom: 534 };
+    const overlaps = ([l, t]: [number, number], w: number, h: number): boolean => l < panel.right && l + w > panel.left && t < panel.bottom && t + h > panel.top;
+    // Far from the panel: the usual place, below right of the pointer.
+    expect(tooltipPosition(100, 100, 200, 80, 1280, 800, panel)).toEqual([114, 114]);
+    // Left of the panel: the tooltip flips to the left of the pointer.
+    expect(tooltipPosition(900, 300, 200, 80, 1280, 800, panel)).toEqual([686, 314]);
+    // Near the top left corner of the panel.
+    expect(overlaps(tooltipPosition(980, 20, 200, 80, 1280, 800, panel), 200, 80)).toBe(false);
+    // Below the panel: below the pointer, clear of the panel bottom.
+    const below = tooltipPosition(1100, 545, 200, 80, 1280, 800, panel);
+    expect(overlaps(below, 200, 80)).toBe(false);
+    expect(below[1]).toBeGreaterThanOrEqual(panel.bottom + 8);
+    // A tooltip that fits nowhere else: the panel edge counts as the screen edge.
+    const wide = tooltipPosition(500, 300, 600, 80, 1280, 800, panel);
+    expect(wide[0] + 600).toBeLessThanOrEqual(panel.left - 8);
+  });
 });
 
 describe('counts and heights', () => {

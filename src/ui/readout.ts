@@ -48,15 +48,32 @@ export function formatProjectInfo(name: string, year: number | null, count: numb
   return lines;
 }
 
+/** A screen rectangle, CSS pixels. */
+export interface ScreenRect {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
 /**
  * Screen position of a tooltip of size (w, h) for a pointer at (x, y) in a
  * (screenW, screenH) area: below right of the pointer, flipped to the other
- * side at an edge, and kept on screen. Pure.
+ * side at an edge, and kept on screen. The tooltip also keeps `margin` pixels
+ * clear of `avoid` (the settings panel), where a place next to the pointer
+ * allows it. Pure.
  */
-export function tooltipPosition(x: number, y: number, w: number, h: number, screenW: number, screenH: number, offset = 14, margin = 8): [number, number] {
+export function tooltipPosition(x: number, y: number, w: number, h: number, screenW: number, screenH: number, avoid: ScreenRect | null = null, offset = 14, margin = 8): [number, number] {
+  const onScreen = (l: number, t: number): boolean => l >= margin && t >= margin && l + w <= screenW - margin && t + h <= screenH - margin;
+  const clear = (l: number, t: number): boolean =>
+    !avoid || l + w <= avoid.left - margin || l >= avoid.right + margin || t + h <= avoid.top - margin || t >= avoid.bottom + margin;
+  // Below right, below left, above right, above left.
+  for (const top of [y + offset, y - offset - h]) for (const left of [x + offset, x - offset - w]) if (onScreen(left, top) && clear(left, top)) return [left, top];
+  // No such place: the old rule, with the panel edge as the screen edge when the pointer is left of the panel.
+  const right = avoid && x < avoid.left ? avoid.left : screenW;
   let left = x + offset;
-  if (left + w > screenW - margin) left = x - offset - w;
+  if (left + w > right - margin) left = x - offset - w;
   let top = y + offset;
   if (top + h > screenH - margin) top = y - offset - h;
-  return [Math.max(margin, Math.min(left, screenW - margin - w)), Math.max(margin, Math.min(top, screenH - margin - h))];
+  return [Math.max(margin, Math.min(left, right - margin - w)), Math.max(margin, Math.min(top, screenH - margin - h))];
 }
