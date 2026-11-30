@@ -15,19 +15,20 @@ import { adaptivePointSize } from './lod/pointSize';
 import { fetchJson, isTransient } from './net/http';
 import { backoffMs } from './net/retry';
 import { OverlayController } from './overlays/controller';
-import { loadCostmap, parseTrajectoryText } from './overlays/loaders';
 import { cameraFromViewport, viewBboxMercator } from './render/camera';
 import { FootprintLayers, type FootprintFeature } from './render/footprints';
 import { NodeRenderCache, type NodeStyle } from './render/nodeData';
 import { NODE_LAYER_PREFIX, nodeLayer, type NodeRenderData } from './render/pointLayer';
 import { SceneReference } from './render/sceneRef';
 import { createMapDeckView } from './render/view';
-import { bindControls, DEFAULT_SETTINGS, type Settings } from './ui/controls';
+import { bindControls, DEFAULT_SETTINGS, setFileMessage, setOverlayState, setOverview, type Settings } from './ui/controls';
 import { byId, el } from './ui/dom';
 import { formatHud, formatStatus } from './ui/hud';
+import { bindIntro } from './ui/intro';
 import { legendKey, renderCostLegend, renderLegend, type LegendInput } from './ui/legend';
 import { bindMapControls } from './ui/mapControls';
 import { viewNotice, type CatalogState } from './ui/notice';
+import { boxOfCorners, noLinesMessage, outsideAllSurveys, outsideMessage, overlayErrorMessage, READER_FAILED, type LngLatBox, type OverlayKind } from './ui/overlayMessages';
 import { formatPointInfo, formatProjectInfo } from './ui/readout';
 import { bindSearch } from './ui/search';
 import { formatHash, hasDebug, parseBudget, parseHash } from './ui/url';
@@ -140,7 +141,16 @@ function pushView(): void {
 }
 
 const updateMapControls = bindMapControls(
-  { compass: byId('compass', HTMLButtonElement), needle: byId('needle', HTMLSpanElement), tilt: byId('tilt', HTMLButtonElement), scaleBar: byId('scale-bar', HTMLDivElement), scaleLabel: byId('scale-label', HTMLDivElement) },
+  {
+    zoomIn: byId('zoom-in', HTMLButtonElement),
+    zoomOut: byId('zoom-out', HTMLButtonElement),
+    compass: byId('compass', HTMLButtonElement),
+    needle: byId('needle', HTMLSpanElement),
+    flat: byId('view-2d', HTMLButtonElement),
+    tilted: byId('view-3d', HTMLButtonElement),
+    scaleBar: byId('scale-bar', HTMLDivElement),
+    scaleLabel: byId('scale-label', HTMLDivElement),
+  },
   () => viewState,
   (vs) => view.jumpTo(vs),
 );
@@ -227,6 +237,7 @@ function render(): void {
       : [];
   view.setLayers([...fp, ...pointLayers, ...overlays.layers(scene.zShift, settings.costmapOpacity)]);
   updateMapControls(viewState);
+  setOverview(viewState.zoom < minZoom);
   updateNotice();
 }
 
@@ -398,6 +409,11 @@ function onHover(info: PickingInfo): void {
 
 // --- Overlays ---------------------------------------------------------------
 
+/** The file readers (geotiff, proj4, togeojson) load on first use, so that they stay out of the main bundle. */
+const overlayReaders = (): Promise<typeof import('./overlays/loaders')> => import('./overlays/loaders');
+/** File name of the loaded GPS track, for the file button. */
+let trajectoryFileName: string | null = null;
+
 function status(msg: string): void {
   dom.status.textContent = msg;
 }
@@ -406,40 +422,77 @@ function overlaysChanged(): void {
   dom.overlayInfo.textContent = overlays.info();
   const c = overlays.costmapInfo;
   renderCostLegend(dom.costLegend, c ? costLut : null, c?.range ?? null);
+  setOverlayState({ trajectory: overlays.hasTrajectories ? trajectoryFileName : null, costmap: c?.name ?? null });
   status('');
   scheduleRender();
 }
 
+/** Shows the error under the file input and keeps the details in the console. */
+function overlayError(kind: OverlayKind, text: string, e?: unknown): void {
+  if (e !== undefined) console.warn(e);
+  setFileMessage(kind, { text, level: 'error' });
+}
+
+/** Warns when no survey covers the overlay: then it has no 3D ground. Skipped until the survey index loads. */
+function warnOutsideSurveys(kind: OverlayKind, name: string, box: LngLatBox | null): void {
+  if (box && catalog.length > 0 && outsideAllSurveys(box, catalog.map((p) => p.bbox))) setFileMessage(kind, { text: outsideMessage(kind, name), level: 'warn' });
+}
+
 async function setTrajectories(name: string, text: string, fly: boolean): Promise<void> {
+  setFileMessage('trajectory', null);
+  let readers: Awaited<ReturnType<typeof overlayReaders>>;
   try {
-    const t = parseTrajectoryText(name, text);
-    if (t.length === 0) throw new Error(`${name}: no lines found`);
-    overlays.setTrajectories(t, engine?.renderedNodes ?? [], performance.now());
-    overlaysChanged();
-    const b = overlays.trajectoryBounds();
-    if (fly && b) {
-      const vp = viewport().fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 80 });
-      view.jumpTo({ longitude: vp.longitude, latitude: vp.latitude, zoom: Math.min(17, vp.zoom), pitch: 50, bearing: 0 });
-    }
+    readers = await overlayReaders();
   } catch (e) {
-    status(e instanceof Error ? e.message : String(e));
+    return overlayError('trajectory', READER_FAILED, e);
+  }
+  let t: ReturnType<typeof readers.parseTrajectoryText>;
+  try {
+    t = readers.parseTrajectoryText(name, text);
+  } catch (e) {
+    return overlayError('trajectory', overlayErrorMessage('trajectory', name, e), e);
+  }
+  if (t.length === 0) return overlayError('trajectory', noLinesMessage(name));
+  trajectoryFileName = name;
+  overlays.setTrajectories(t, engine?.renderedNodes ?? [], performance.now());
+  overlaysChanged();
+  const b = overlays.trajectoryBounds();
+  warnOutsideSurveys('trajectory', name, b);
+  if (fly && b) {
+    const vp = viewport().fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 80 });
+    view.jumpTo({ longitude: vp.longitude, latitude: vp.latitude, zoom: Math.min(17, vp.zoom), pitch: 50, bearing: 0 });
   }
 }
 
 async function setCostmap(name: string, buf: ArrayBuffer): Promise<void> {
+  setFileMessage('costmap', null);
+  let readers: Awaited<ReturnType<typeof overlayReaders>>;
   try {
-    overlays.setCostmap(await loadCostmap(name, buf), engine?.renderedNodes ?? [], performance.now());
-    overlaysChanged();
+    readers = await overlayReaders();
   } catch (e) {
-    status(e instanceof Error ? e.message : String(e));
+    return overlayError('costmap', READER_FAILED, e);
+  }
+  try {
+    const c = await readers.loadCostmap(name, buf);
+    overlays.setCostmap(c, engine?.renderedNodes ?? [], performance.now());
+    overlaysChanged();
+    warnOutsideSurveys('costmap', name, boxOfCorners(c.corners));
+  } catch (e) {
+    overlayError('costmap', overlayErrorMessage('costmap', name, e), e);
   }
 }
 
 async function loadSampleOverlays(): Promise<void> {
   const base = import.meta.env.BASE_URL;
-  const [traj, tif] = await Promise.all([fetch(`${base}samples/trajectory.geojson`), fetch(`${base}samples/costmap.tif`)]);
-  await setCostmap('costmap.tif', await tif.arrayBuffer());
-  await setTrajectories('trajectory.geojson', await traj.text(), true);
+  try {
+    const [traj, tif] = await Promise.all([fetch(`${base}samples/trajectory.geojson`), fetch(`${base}samples/costmap.tif`)]);
+    if (!traj.ok || !tif.ok) throw new Error(`HTTP ${traj.ok ? tif.status : traj.status}`);
+    await setCostmap('costmap.tif', await tif.arrayBuffer());
+    await setTrajectories('trajectory.geojson', await traj.text(), true);
+  } catch (e) {
+    console.warn(e);
+    status('Could not load the example. Check the internet connection and try again.');
+  }
 }
 
 // --- Search and controls ----------------------------------------------------
@@ -472,9 +525,23 @@ bindControls(settings, {
   sampleOverlays: loadSampleOverlays,
   clearOverlays: () => {
     overlays.clear();
+    trajectoryFileName = null;
+    setFileMessage('trajectory', null);
+    setFileMessage('costmap', null);
     overlaysChanged();
   },
 });
+// The "Try" buttons of the intro card move the camera; Close and Esc do not.
+bindIntro(
+  {
+    dialog: byId('intro', HTMLDialogElement),
+    places: byId('intro-places', HTMLDivElement),
+    help: byId('intro-help', HTMLParagraphElement),
+    close: [byId('intro-close', HTMLButtonElement), byId('intro-start', HTMLButtonElement)],
+    open: byId('about-open', HTMLButtonElement),
+  },
+  { goTo: (vs) => view.jumpTo(vs) },
+);
 
 if (import.meta.env.DEV || debug) window.__lidar = { stats, jumpTo: (vs) => view.jumpTo(vs), loadSampleOverlays };
 
