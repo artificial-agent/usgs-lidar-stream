@@ -33,7 +33,7 @@ import { NOTICE_ACTION_LABEL, viewNotice, type CatalogState, type Notice, type N
 import { boxOfCorners, noLinesMessage, outsideAllSurveys, outsideMessage, overlayErrorMessage, READER_FAILED, type LngLatBox, type OverlayKind } from './ui/overlayMessages';
 import { formatPointInfo, formatProjectInfo, tooltipPosition, type ReadoutLine } from './ui/readout';
 import { bindSearch } from './ui/search';
-import { formatHash, formatSearch, hasDebug, parseBudget, parseHash, parseUrlSettings } from './ui/url';
+import { formatHash, formatSearch, hasDebug, parseBudget, parseHash, parseUrlSettings, withBudget } from './ui/url';
 import { DecodePool } from './worker/pool';
 
 /** Stats for the HUD, the Playwright tests and scripts/perf.mjs. */
@@ -198,7 +198,8 @@ view.onViewChange((vs, inFlight) => {
   else if (!flying) {
     viewTimer ??= setTimeout(() => {
       viewTimer = null;
-      pushView();
+      // A flight can start after a pan; it streams when it lands.
+      if (!flying) pushView();
     }, TIMING.viewThrottleMs);
   }
   if (hashTimer) clearTimeout(hashTimer);
@@ -227,9 +228,11 @@ export interface NavigateOptions {
 export function navigateTo(vs: MapViewState, o: NavigateOptions = {}): void {
   showReadout(null);
   if (o.push) {
-    // The current entry keeps the view the user leaves.
+    // The current entry keeps the view the user leaves. During a flight, the entry
+    // already holds the target of that flight; a point on the way is no place to go back to.
     if (hashTimer) clearTimeout(hashTimer);
-    writeHash();
+    hashTimer = null;
+    if (!flying) writeHash();
     history.pushState(null, '', `${location.search}${formatHash(vs)}`);
   }
   if (o.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) view.flyTo(vs, FLY_MS);
@@ -251,7 +254,7 @@ window.addEventListener('hashchange', onUrlChange);
 /** Keeps the view settings in the query string (replaceState: a setting is not a history step). */
 let lastSettingsSearch = '';
 function writeSettings(): void {
-  const search = formatSearch(location.search, settings, DEFAULT_SETTINGS);
+  const search = withBudget(formatSearch(location.search, settings, DEFAULT_SETTINGS), settings.budget, DEFAULT_SETTINGS.budget);
   if (search === lastSettingsSearch && search === location.search) return;
   lastSettingsSearch = search;
   if (search !== location.search) history.replaceState(null, '', `${location.pathname}${search}${location.hash}`);
@@ -751,7 +754,10 @@ bindControls(settings, {
     updateLegend();
     scheduleRender();
   },
-  engine: (o) => engine?.setOptions(o),
+  engine: (o) => {
+    engine?.setOptions(o);
+    writeSettings();
+  },
   trajectoryFile: async (f) => setTrajectories(f.name, await f.text(), true),
   costmapFile: async (f) => setCostmap(f.name, await f.arrayBuffer()),
   sampleOverlays: loadSampleOverlays,

@@ -118,15 +118,23 @@ export function createMapDeckView(opts: ViewOptions): MapDeckView {
     map.jumpTo({ center: [vs.longitude, vs.latitude], zoom: vs.zoom, bearing: vs.bearing ?? 0, pitch: vs.pitch ?? 0 });
     for (const cb of listeners) cb(vs, flying);
   };
-  const flightOver = (): void => {
-    if (!flying) return;
+  // deck.gl ignores an initialViewState that is deep-equal to the last one. A second
+  // jump or flight to the same target (a repeated search) must still move the camera,
+  // so each programmatic move carries a new sequence number.
+  let seq = 0;
+  // The running flight. A new flight interrupts the old one, and the old one's
+  // interrupt event must not end the new one.
+  let flightId = 0;
+  const flightOver = (id: number): void => {
+    if (id !== flightId || !flying) return;
     flying = false;
     for (const cb of listeners) cb(current, false);
   };
   let hoverClickable = false;
   const jumpTo = (vs: MapViewState): void => {
+    flightId++;
     flying = false;
-    deck.setProps({ initialViewState: { ...vs, maxPitch: MAX_PITCH } });
+    deck.setProps({ initialViewState: { ...vs, maxPitch: MAX_PITCH, _seq: ++seq } as MapViewState });
     sync(vs);
   };
   const deck = new Deck<MapView>({
@@ -170,21 +178,24 @@ export function createMapDeckView(opts: ViewOptions): MapDeckView {
     onViewChange: (cb) => listeners.push(cb),
     jumpTo,
     flyTo: (vs, durationMs) => {
-      // deck.gl starts no transition (and calls no end callback) when the camera is already there.
-      if (durationMs <= 0 || sameView(vs, current)) {
+      // deck.gl starts no transition (and calls no end callback) when the camera is already
+      // there, or before its first render: jump then.
+      if (durationMs <= 0 || !deck.isInitialized || sameView(vs, current)) {
         jumpTo(vs);
         return;
       }
+      const id = ++flightId;
       flying = true;
       deck.setProps({
         initialViewState: {
           ...vs,
           maxPitch: MAX_PITCH,
+          _seq: ++seq,
           transitionDuration: durationMs,
           transitionInterpolator: new FlyToInterpolator(),
-          onTransitionEnd: flightOver,
-          onTransitionInterrupt: flightOver,
-        },
+          onTransitionEnd: () => flightOver(id),
+          onTransitionInterrupt: () => flightOver(id),
+        } as MapViewState,
       });
     },
     setHoverClickable: (c) => {

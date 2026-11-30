@@ -406,3 +406,32 @@ test('Your data: plain errors next to the file input, a coverage warning, and a 
   await expect(page.locator('#budget')).toHaveValue('50');
   await expect(page.locator('#budget-note')).toHaveText('The maximum is 50 million.');
 });
+
+test('a second flight to the same place moves the camera again, and Max points stays in the address', async ({ page }) => {
+  await mockWorld(page);
+  await page.goto(`/?budget=1${DENVER}`);
+  await settled(page);
+  const target = { longitude: -104.86, latitude: 39.66, zoom: 12, pitch: 0, bearing: 0 };
+  const there = '#-104.86000,39.66000,12.00,0,0';
+  const hash = (): Promise<string> => page.evaluate(() => location.hash);
+  await page.evaluate((t) => window.__lidar!.navigateTo(t, { animate: true }), target);
+  await expect.poll(hash, { timeout: 15_000 }).toBe(there);
+  // The user pans away with the mouse.
+  const box = (await page.locator('#deck').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 200, box.y + box.height / 2 + 60, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(hash).not.toBe(there);
+  // The same target again (a repeated search): deck.gl must not ignore it.
+  await page.evaluate((t) => window.__lidar!.navigateTo(t, { animate: true }), target);
+  await expect.poll(hash, { timeout: 15_000 }).toBe(there);
+  // After the flight the engine streams again: the fixture node is in view.
+  await expect.poll(() => page.evaluate(() => window.__lidar!.stats.pointsLoaded), { timeout: 30_000 }).toBeGreaterThan(0);
+
+  // Max points: the address follows the field.
+  await page.locator('#section-quality > summary').click();
+  await page.locator('#budget').fill('3');
+  await page.locator('#budget').press('Tab');
+  await expect.poll(() => page.evaluate(() => location.search)).toContain('budget=3');
+});
