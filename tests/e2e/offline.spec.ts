@@ -19,12 +19,23 @@ interface MockOptions {
   readonly nodeFailures?: number;
   /** HTTP 503 answers for the project index before the real file. */
   readonly catalogFailures?: number;
+  /** Show the first-visit intro card (default: the visitor has closed it before). */
+  readonly intro?: boolean;
 }
 
 async function mockWorld(page: Page, o: MockOptions = {}): Promise<{ nodeRequests: () => number }> {
   let catalogFails = o.catalogFailures ?? 0;
   let nodeFails = o.nodeFailures ?? 0;
   let nodeRequests = 0;
+  if (!o.intro) {
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('lidar-explorer.intro-seen', '1');
+      } catch {
+        // No storage: the intro shows, and the test closes it.
+      }
+    });
+  }
   await page.route('**/catalog.json', (r) => (catalogFails-- > 0 ? r.fulfill({ status: 503, body: '' }) : r.fulfill({ contentType: 'application/json', body: CATALOG })));
   await page.route('https://basemaps.cartocdn.com/**', (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ version: 8, sources: {}, layers: [] }) }));
   await page.route(`${BUCKET}/ept.json`, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: EPT }));
@@ -112,6 +123,7 @@ test('explains an empty view and the overview zoom, with a next step for each', 
   await expect(page.locator('#notice-text')).toHaveText('No laser scan survey covers this place.');
   // The notice explains the state: no status line and no second message in the legend.
   await expect(page.locator('#status-line')).toBeHidden();
+  await expect(page.locator('#color-mode')).toBeEnabled();
   await expect(page.locator('#legend')).not.toContainText('No points');
   await page.locator('#notice-action').click();
   // The nearest survey is the Denver fixture; its points stream there.
@@ -125,6 +137,11 @@ test('explains an empty view and the overview zoom, with a next step for each', 
   await expect(page.locator('#notice')).toContainText('Zoom in to see the 3D points');
   await expect(page.locator('#notice-action')).toHaveText('Zoom in to see points');
   await expect(page.locator('#legend')).toContainText('Survey outlines: year of the survey');
+  // The point settings do nothing in the overview: they are off, with a reason.
+  await expect(page.locator('#overview-note')).toBeVisible();
+  await expect(page.locator('#color-mode')).toBeDisabled();
+  await expect(page.locator('#shading')).toBeDisabled();
+  await expect(page.locator('#footprints')).toBeEnabled();
   await page.locator('#notice-action').click();
   await expect(page.locator('#notice-text')).toHaveText('No laser scan survey covers this place.');
   await expect.poll(() => page.evaluate(() => location.hash)).toBe('#-100.00000,40.00000,12.00,45,0');
@@ -207,4 +224,185 @@ test('fits a phone screen: the panel folds and the page does not scroll sideways
   const open = (await page.locator('#panel').boundingBox())!;
   expect(open.height).toBeLessThanOrEqual(844 * 0.53);
   expect(open.x + open.width).toBeLessThanOrEqual(390);
+  // The header with the Hide button stays in view while the sheet body scrolls.
+  await page.evaluate(() => document.querySelectorAll('#panel details').forEach((d) => ((d as HTMLDetailsElement).open = true)));
+  await page.evaluate(() => (document.getElementById('panel-body')!.scrollTop = 10_000));
+  expect(await onTop(page, '#panel-toggle')).toBe(true);
+  // The sheet never covers the map controls.
+  for (const id of ['#zoom-in', '#compass', '#view-3d']) expect(await onTop(page, id)).toBe(true);
+});
+
+/** True when the element is the topmost element at its center (nothing covers it). */
+async function onTop(page: Page, selector: string): Promise<boolean> {
+  return page.locator(selector).evaluate((e) => {
+    const b = e.getBoundingClientRect();
+    if (b.width === 0 || b.bottom < 0 || b.top > innerHeight) return false;
+    const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+    return top !== null && (top === e || e.contains(top));
+  });
+}
+
+test.describe('on a touch screen', () => {
+  test.use({ viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });
+
+  test('uses touch help and targets of at least 44 px', async ({ page }) => {
+    await mockWorld(page);
+    await page.goto(`/?budget=1${DENVER}`);
+    await page.locator('#panel-toggle').click();
+    await expect(page.locator('#hint')).toContainText('Pinch to zoom');
+    await page.evaluate(() => document.querySelectorAll('#panel details').forEach((d) => ((d as HTMLDetailsElement).open = true)));
+    const small = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('#panel button, #panel select, #panel input:not([type=file]):not([type=checkbox]), #panel summary, #panel label.check, #panel label.file, #map-controls button')]
+        .filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().height < 44)
+        .map((e) => `${e.id || e.textContent?.trim()}: ${e.getBoundingClientRect().height}`),
+    );
+    expect(small).toEqual([]);
+  });
+});
+
+test('shows the intro card on the first visit; Esc closes it without a camera move', async ({ page }) => {
+  const errors = collectErrors(page);
+  await mockWorld(page, { intro: true });
+  await page.goto(`/?budget=1${DENVER}`);
+  const intro = page.locator('#intro');
+  await expect(intro).toBeVisible();
+  await expect(intro).toContainText('Not affiliated with the USGS');
+  await expect(intro.getByRole('link', { name: /GitHub/ })).toHaveAttribute('href', 'https://github.com/artificial-agent/usgs-lidar-stream');
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('intro');
+  await page.waitForTimeout(500);
+  const hash = await page.evaluate(() => location.hash);
+  await page.keyboard.press('Escape');
+  await expect(intro).toBeHidden();
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => location.hash)).toBe(hash);
+  // Not again after a reload.
+  await page.reload();
+  await expect(page.locator('#panel')).toBeVisible();
+  await expect(intro).toBeHidden();
+  // About opens it again; a "Try" place moves the camera and gives the focus back.
+  await page.locator('#about-open').click();
+  await expect(intro).toBeVisible();
+  await intro.getByRole('button', { name: /Manhattan/ }).click();
+  await expect(intro).toBeHidden();
+  await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#-74\.0/);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('about-open');
+  expect(errors).toEqual([]);
+});
+
+test('the intro card works when the browser blocks storage', async ({ page }) => {
+  const errors = collectErrors(page);
+  await page.addInitScript(() => {
+    for (const name of ['localStorage', 'sessionStorage'])
+      Object.defineProperty(window, name, {
+        get() {
+          throw new DOMException('blocked', 'SecurityError');
+        },
+      });
+  });
+  await mockWorld(page, { intro: true });
+  await page.goto(`/?budget=1${DENVER}`);
+  await expect(page.locator('#intro')).toBeVisible();
+  await page.locator('#intro-start').click();
+  await expect(page.locator('#intro')).toBeHidden();
+  await settled(page);
+  expect(errors).toEqual([]);
+});
+
+test('the panel comes first in the tab order', async ({ page }) => {
+  await mockWorld(page);
+  await page.goto(`/?budget=1${DENVER}`);
+  await expect(page.locator('#panel')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('about-open');
+});
+
+test('map controls zoom, turn north and switch between 2D and 3D', async ({ page }) => {
+  await mockWorld(page);
+  await page.goto('/#-104.85000,39.65000,12.00,45,30');
+  await expect(page.locator('#view-3d')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#zoom-in').click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#-104.85000,39.65000,13.00,45,30');
+  await page.locator('#zoom-out').click();
+  await page.locator('#compass').click();
+  await page.locator('#view-2d').click();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#-104.85000,39.65000,12.00,0,0');
+  await expect(page.locator('#view-2d')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#view-3d')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#compass')).toContainText('N');
+});
+
+test('the panel never covers the map controls on a short laptop screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 650 });
+  await mockWorld(page);
+  await page.goto(`/?budget=1${DENVER}`);
+  await page.evaluate(() => document.querySelectorAll('#panel details').forEach((d) => ((d as HTMLDetailsElement).open = true)));
+  for (const id of ['#zoom-in', '#zoom-out', '#compass', '#view-2d', '#view-3d']) expect(await onTop(page, id)).toBe(true);
+});
+
+test('search folds the other matches, clears old messages and asks Nominatim once per query', async ({ page }) => {
+  let requests = 0;
+  const answer = [
+    ['Springfield, Sangamon County, Illinois', -89.65, 39.8],
+    ['Springfield, Greene County, Missouri', -93.29, 37.21],
+    ['Springfield, Lane County, Oregon', -123.02, 44.05],
+  ].map(([name, lon, lat]) => ({ display_name: `${name}, United States`, addresstype: 'city', lon: String(lon), lat: String(lat) }));
+  await page.route('https://nominatim.openstreetmap.org/**', (r) => {
+    requests++;
+    const empty = new URL(r.request().url()).searchParams.get('q') === 'xyzzy';
+    return r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify(empty ? [] : answer) });
+  });
+  await mockWorld(page);
+  await page.goto(`/${DENVER}`);
+  const results = page.locator('#search-results');
+  await page.fill('#search-input', 'xyzzy');
+  await page.press('#search-input', 'Enter');
+  await expect(results).toContainText('No place in the United States matches');
+  // A changed text removes the old message; so does an empty search.
+  await page.fill('#search-input', 'Springfield');
+  await expect(results).toBeEmpty();
+  await page.press('#search-input', 'Enter');
+  await expect(results).toContainText('Showing: Springfield, Sangamon County, Illinois (city)');
+  await expect(page.locator('#search-list')).toBeHidden();
+  await page.locator('#search-more').click();
+  await page.locator('#search-list').getByRole('button', { name: /Oregon/ }).click();
+  await expect(results).toContainText('Showing: Springfield, Lane County, Oregon');
+  await expect(page.locator('#search-list')).toBeHidden();
+  await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#-123\.02000,44\.05000/);
+  // The same query again: from the cache.
+  await page.press('#search-input', 'Enter');
+  await expect(results).toContainText('Showing: Springfield, Sangamon County');
+  expect(requests).toBe(2);
+  await page.fill('#search-input', '');
+  await page.press('#search-input', 'Enter');
+  await expect(results).toBeEmpty();
+});
+
+test('Your data: plain errors next to the file input, a coverage warning, and a note for a clamped Max points', async ({ page }) => {
+  await mockWorld(page);
+  await page.goto(`/?budget=1${DENVER}`);
+  await settled(page);
+  await page.locator('#section-data summary').click();
+  await expect(page.locator('#clear-overlays')).toBeDisabled();
+  await expect(page.locator('#costmap-opacity')).toBeDisabled();
+  await page.locator('#trajectory-file').setInputFiles({ name: 'track.geojson', mimeType: 'application/json', buffer: Buffer.from('{bad json') });
+  await expect(page.locator('#trajectory-msg')).toHaveText('Could not read track.geojson: it is not a valid GeoJSON, KML or GPX file.');
+  await page.locator('#costmap-file').setInputFiles({ name: 'fake.tif', mimeType: 'image/tiff', buffer: Buffer.from('not a tiff at all') });
+  await expect(page.locator('#costmap-msg')).toHaveText('Could not read fake.tif: it is not a valid GeoTIFF file.');
+  const paris = { type: 'LineString', coordinates: [[2.29, 48.85], [2.35, 48.86]] };
+  await page.locator('#trajectory-file').setInputFiles({ name: 'paris.geojson', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(paris)) });
+  await expect(page.locator('#trajectory-msg')).toHaveText('No LiDAR survey covers paris.geojson. The track shows on flat ground.');
+  await expect(page.locator('#trajectory-name')).toHaveText('paris.geojson');
+  await expect(page.locator('#overlay-info')).toContainText('GPS track: 1 line');
+  await expect(page.locator('#clear-overlays')).toBeEnabled();
+  await page.locator('#clear-overlays').click();
+  await expect(page.locator('#trajectory-name')).toHaveText('Choose file');
+  await expect(page.locator('#trajectory-msg')).toBeEmpty();
+
+  await page.locator('#section-quality summary').click();
+  await expect(page.locator('#target-px')).toHaveValue('7');
+  await expect(page.locator('#target-px-value')).toHaveText('High');
+  await page.locator('#budget').fill('1000');
+  await page.locator('#budget').press('Tab');
+  await expect(page.locator('#budget')).toHaveValue('50');
+  await expect(page.locator('#budget-note')).toHaveText('The maximum is 50 million.');
 });

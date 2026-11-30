@@ -1,6 +1,7 @@
 /**
  * Place search with OpenStreetMap Nominatim, limited to the United States. Pure:
- * URL construction, response parse, and zoom choice. The fetch is in main.ts.
+ * URL construction, response parse, and zoom choice. The fetch is in
+ * ui/search.ts; the answer cache is in geocode/cache.ts.
  *
  * Usage policy (https://operations.osmfoundation.org/policies/nominatim/):
  * at most one request per second, no search while the user types, and attribution.
@@ -77,4 +78,11 @@ export function placeZoom(p: Place, fitZoom: number): number {
 /** True when the place needs a centre-point view instead of a bbox fit. */
 export function usesCentre(p: Place): boolean {
   return p.kind === 'postcode' || p.bbox[0] === p.bbox[2] || p.bbox[1] === p.bbox[3];
+}
+
+/** A plain word for a Nominatim address type, for the result list. Pure. */
+export function placeKindLabel(kind: string): string {
+  if (kind === 'postcode') return 'ZIP code';
+  if (kind === 'administrative') return 'area';
+  return kind.replace(/_/g, ' ');
 }

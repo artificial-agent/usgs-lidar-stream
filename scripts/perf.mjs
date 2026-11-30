@@ -24,6 +24,14 @@ const sampleHeap = async () => {
 };
 const heapTimer = setInterval(() => void sampleHeap().catch(() => {}), 250);
 
+// Skip the intro card: it covers the center, where the script drags the camera.
+await page.addInitScript(() => {
+  try {
+    localStorage.setItem('lidar-explorer.intro-seen', '1');
+  } catch {
+    // No storage: the card shows, and the drag can miss.
+  }
+});
 await page.goto(url);
 const renderer = await page.evaluate(() => {
   const gl = document.createElement('canvas').getContext('webgl2');

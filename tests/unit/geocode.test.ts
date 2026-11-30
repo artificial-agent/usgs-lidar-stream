@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildGeocodeUrl, MAX_PLACE_ZOOM, parseGeocodeResults, placeZoom, POSTCODE_ZOOM, usesCentre } from '../../src/geocode/geocode';
+import { GeocodeCache } from '../../src/geocode/cache';
+import { buildGeocodeUrl, MAX_PLACE_ZOOM, parseGeocodeResults, placeKindLabel, placeZoom, POSTCODE_ZOOM, usesCentre } from '../../src/geocode/geocode';
 
 const params = (url: string): URLSearchParams => new URL(url).searchParams;
 
@@ -68,5 +69,53 @@ describe('placeZoom', () => {
     expect(placeZoom(city, 11.2)).toBe(11.2);
     expect(placeZoom(city, 18)).toBe(MAX_PLACE_ZOOM);
     expect(placeZoom(city, NaN)).toBe(MAX_PLACE_ZOOM);
+  });
+});
+
+describe('placeKindLabel', () => {
+  it('uses plain words', () => {
+    expect(placeKindLabel('postcode')).toBe('ZIP code');
+    expect(placeKindLabel('city')).toBe('city');
+    expect(placeKindLabel('national_park')).toBe('national park');
+  });
+});
+
+describe('GeocodeCache', () => {
+  const memoryStorage = (): Pick<Storage, 'getItem' | 'setItem'> & { data: Map<string, string> } => {
+    const data = new Map<string, string>();
+    return { data, getItem: (k) => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v) };
+  };
+  const url = buildGeocodeUrl('Boulder, CO')!;
+
+  it('answers a repeated search from memory and from session storage', () => {
+    const s = memoryStorage();
+    const a = new GeocodeCache(() => s);
+    expect(a.get(url)).toBeUndefined();
+    a.set(url, sample);
+    expect(a.get(url)).toBe(sample);
+    // A new page (new memory) reads the session copy, which parses to the same places.
+    const b = new GeocodeCache(() => s);
+    expect(parseGeocodeResults(b.get(url))).toEqual(parseGeocodeResults(sample));
+  });
+  it('keeps working in memory when the storage throws', () => {
+    const fail = (): never => {
+      throw new DOMException('blocked', 'SecurityError');
+    };
+    const c = new GeocodeCache(fail);
+    expect(c.get(url)).toBeUndefined();
+    expect(() => c.set(url, [])).not.toThrow();
+    expect(c.get(url)).toEqual([]);
+  });
+  it('ignores a damaged session entry and drops the oldest entry from memory', () => {
+    const s = memoryStorage();
+    s.data.set(`lidar-explorer.geocode:${url}`, '{not json');
+    expect(new GeocodeCache(() => s).get(url)).toBeUndefined();
+    const failing = { getItem: () => null, setItem: () => undefined };
+    const c = new GeocodeCache(() => failing, 2);
+    c.set('a', 1);
+    c.set('b', 2);
+    c.set('c', 3);
+    expect(c.get('a')).toBeUndefined();
+    expect(c.get('c')).toBe(3);
   });
 });
