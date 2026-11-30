@@ -76,14 +76,17 @@ export class OverlayController {
     this.mesh = null;
   }
 
-  /** Text that describes the loaded overlays. */
+  /** Text that describes the loaded overlays, in plain words. */
   info(): string {
     const parts: string[] = [];
     const t = this.trajectories;
-    if (t.length) parts.push(`${t.length} trajectory line(s), ${t.reduce((a, x) => a + x.coords.length / 2, 0)} vertices`);
+    if (t.length) {
+      const points = t.reduce((a, x) => a + x.coords.length / 2, 0);
+      parts.push(`GPS track: ${t.length} line${t.length === 1 ? '' : 's'}, ${points.toLocaleString('en-US')} points.`);
+    }
     const c = this.costmap;
-    if (c) parts.push(`costmap ${c.width} x ${c.height} (EPSG:${c.epsg})`);
-    return parts.join('; ');
+    if (c) parts.push(`Cost map: ${c.width} × ${c.height} cells.`);
+    return parts.join(' ');
   }
 
   /** Drapes the overlays on the loaded points; at most once a second unless forced. */
