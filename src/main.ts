@@ -90,12 +90,21 @@ dom.hud.hidden = !debug;
 if (!supportsWebGL2()) {
   const box = el('div', 'fatal');
   box.setAttribute('role', 'alert');
+  const link = el('a', '', 'About LiDAR Explorer on GitHub');
+  link.href = 'https://github.com/artificial-agent/usgs-lidar-stream';
+  link.rel = 'noopener';
+  const more = el('p', 'more');
+  more.append(link);
   box.append(
+    el('p', 'app', 'LiDAR Explorer'),
     el('h2', '', 'The map cannot start'),
     el('p', '', 'This viewer needs WebGL 2, which is off or not supported in this browser. Turn on hardware acceleration or try another browser.'),
+    more,
   );
   document.body.append(box);
   dom.statusLine.hidden = true;
+  // The page under the message: no keyboard focus and no screen reader on controls that do nothing.
+  for (const id of ['panel', 'map-controls']) document.getElementById(id)?.setAttribute('inert', '');
   // Everything below needs WebGL 2. A top-level await that never settles stops this module without an error.
   await new Promise<never>(() => {});
 }
