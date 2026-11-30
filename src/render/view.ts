@@ -1,7 +1,7 @@
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import { Deck, MapView, type Layer, type MapViewState, type PickingInfo } from '@deck.gl/core';
+import { Deck, FlyToInterpolator, MapView, type Layer, type MapViewState, type PickingInfo } from '@deck.gl/core';
 
 /**
  * deck.gl owns the camera and draws the points; MapLibre is a non-interactive
@@ -16,9 +16,14 @@ export interface MapDeckView {
   readonly deck: Deck<MapView>;
   readonly map: maplibregl.Map;
   setLayers(layers: Layer[]): void;
-  onViewChange(cb: (vs: MapViewState) => void): void;
-  /** Moves the camera without user input. */
+  /** `flying` is true for the frames of a flyTo animation and false otherwise (also on its last call). */
+  onViewChange(cb: (vs: MapViewState, flying: boolean) => void): void;
+  /** Moves the camera without user input, at once. */
   jumpTo(vs: MapViewState): void;
+  /** Moves the camera without user input, as an animation of `durationMs`. */
+  flyTo(vs: MapViewState, durationMs: number): void;
+  /** True: the pointer is over an object that does something on a click (a pointer cursor). */
+  setHoverClickable(clickable: boolean): void;
 }
 
 export interface ViewOptions {
@@ -27,7 +32,9 @@ export interface ViewOptions {
   readonly style: string;
   readonly initialViewState: MapViewState;
   /** Called with the object under the pointer (picking). */
-  readonly onHover?: (info: PickingInfo) => void;
+  readonly onHover?: (info: PickingInfo, touch: boolean) => void;
+  /** Called with the object under a click or a tap. */
+  readonly onClick?: (info: PickingInfo) => void;
   /** Called when the basemap style fails to load after all retries. */
   readonly onBasemapError?: (msg: string) => void;
 }
@@ -37,6 +44,40 @@ export interface ViewOptions {
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 
 export const MAX_PITCH = 85;
+
+/** Credit for the point data, next to the basemap credits. */
+const DATA_ATTRIBUTION = '<a href="https://www.usgs.gov/3d-elevation-program" target="_blank" rel="noopener">LiDAR: USGS 3DEP</a>';
+
+/** True when the browser can make a WebGL 2 context (deck.gl and MapLibre need one). */
+export function supportsWebGL2(): boolean {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl) return false;
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Folds the compact attribution to its (i) button. MapLibre folds it only on
+ * a map drag, and this map gets no drag events (deck.gl takes the input).
+ */
+function collapseAttribution(container: HTMLElement): void {
+  container.querySelector('.maplibregl-ctrl-attrib.maplibregl-compact-show')?.classList.remove('maplibregl-compact-show');
+}
+
+/** True when two cameras differ by less than the URL precision. */
+function sameView(a: MapViewState, b: MapViewState): boolean {
+  return (
+    Math.abs(a.longitude - b.longitude) < 1e-6 &&
+    Math.abs(a.latitude - b.latitude) < 1e-6 &&
+    Math.abs(a.zoom - b.zoom) < 1e-3 &&
+    Math.abs((a.pitch ?? 0) - (b.pitch ?? 0)) < 0.1 &&
+    Math.abs((a.bearing ?? 0) - (b.bearing ?? 0)) < 0.1
+  );
+}
 
 export function createMapDeckView(opts: ViewOptions): MapDeckView {
   const vs0 = opts.initialViewState;
@@ -49,8 +90,11 @@ export function createMapDeckView(opts: ViewOptions): MapDeckView {
     bearing: vs0.bearing ?? 0,
     pitch: vs0.pitch ?? 0,
     maxPitch: MAX_PITCH,
-    attributionControl: { compact: true },
+    attributionControl: { compact: true, customAttribution: DATA_ATTRIBUTION },
   });
+  collapseAttribution(opts.mapContainer);
+  // The control can open again when the style adds its credits.
+  map.once('load', () => collapseAttribution(opts.mapContainer));
 
   // The basemap is decoration: retry a failed style a few times, then report and go on.
   let styleRetries = 0;
@@ -65,21 +109,38 @@ export function createMapDeckView(opts: ViewOptions): MapDeckView {
     }
   });
 
-  const listeners: ((vs: MapViewState) => void)[] = [];
+  const listeners: ((vs: MapViewState, flying: boolean) => void)[] = [];
+  let flying = false;
+  let current: MapViewState = vs0;
   const sync = (vs: MapViewState): void => {
+    current = vs;
     map.jumpTo({ center: [vs.longitude, vs.latitude], zoom: vs.zoom, bearing: vs.bearing ?? 0, pitch: vs.pitch ?? 0 });
-    for (const cb of listeners) cb(vs);
+    for (const cb of listeners) cb(vs, flying);
+  };
+  const flightOver = (): void => {
+    if (!flying) return;
+    flying = false;
+    for (const cb of listeners) cb(current, false);
+  };
+  let hoverClickable = false;
+  const jumpTo = (vs: MapViewState): void => {
+    flying = false;
+    deck.setProps({ initialViewState: { ...vs, maxPitch: MAX_PITCH } });
+    sync(vs);
   };
   const deck = new Deck<MapView>({
     canvas: opts.deckCanvas,
     views: new MapView({ repeat: false }),
     initialViewState: { ...vs0, maxPitch: MAX_PITCH },
-    controller: true,
+    // Touch: pinch to zoom; two fingers turn (twist or drag sideways) and tilt (drag up or down).
+    controller: { multiTouchDrag: 'rotate' },
     onViewStateChange: ({ viewState }) => {
-      sync(viewState);
+      sync(viewState as MapViewState);
       return viewState;
     },
-    ...(opts.onHover ? { onHover: opts.onHover } : {}),
+    ...(opts.onHover ? { onHover: (info, e) => opts.onHover!(info, e?.pointerType === 'touch') } : {}),
+    ...(opts.onClick ? { onClick: opts.onClick } : {}),
+    getCursor: ({ isDragging }) => (isDragging ? 'grabbing' : hoverClickable ? 'pointer' : 'grab'),
     pickingRadius: 3,
     layers: [],
   });
@@ -89,9 +150,27 @@ export function createMapDeckView(opts: ViewOptions): MapDeckView {
     map,
     setLayers: (layers) => deck.setProps({ layers }),
     onViewChange: (cb) => listeners.push(cb),
-    jumpTo: (vs) => {
-      deck.setProps({ initialViewState: { ...vs, maxPitch: MAX_PITCH } });
-      sync(vs);
+    jumpTo,
+    flyTo: (vs, durationMs) => {
+      // deck.gl starts no transition (and calls no end callback) when the camera is already there.
+      if (durationMs <= 0 || sameView(vs, current)) {
+        jumpTo(vs);
+        return;
+      }
+      flying = true;
+      deck.setProps({
+        initialViewState: {
+          ...vs,
+          maxPitch: MAX_PITCH,
+          transitionDuration: durationMs,
+          transitionInterpolator: new FlyToInterpolator(),
+          onTransitionEnd: flightOver,
+          onTransitionInterrupt: flightOver,
+        },
+      });
+    },
+    setHoverClickable: (c) => {
+      hoverClickable = c;
     },
   };
 }
