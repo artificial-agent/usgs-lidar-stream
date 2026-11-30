@@ -69,19 +69,91 @@ function toRing(coords: unknown): Float64Array | null {
 /** The public 3DEP EPT bucket. The viewer fetches project data only below this prefix. */
 export const BUCKET_URL = 'https://s3-us-west-2.amazonaws.com/usgs-lidar-public/';
 
-/** Project name: a plain identifier, so it is safe in a URL path and in a label. */
-const SAFE_NAME = /^[A-Za-z0-9_.-]{1,120}$/;
+/**
+ * Project name: a plain identifier, so it is safe in a URL path and in a label.
+ * It starts with a letter or digit, so that "." and ".." cannot leave the bucket directory.
+ */
+const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}$/;
 
 /** True when a catalog URL points to a project in the 3DEP bucket. */
 export function isBucketUrl(url: string): boolean {
   if (!url.startsWith(BUCKET_URL)) return false;
   const rest = url.slice(BUCKET_URL.length);
-  return /^[A-Za-z0-9_.-]+\/ept\.json$/.test(rest);
+  return /^[A-Za-z0-9][A-Za-z0-9_.-]*\/ept\.json$/.test(rest);
+}
+
+/** Version of the compact index format that scripts/build-catalog.mjs writes. */
+export const CATALOG_FORMAT = 1;
+
+/** One project footprint as GeoJSON (lng/lat), as decodeCatalog returns it. */
+export interface CatalogFeature {
+  readonly type: 'Feature';
+  readonly properties: { readonly id: number; readonly name: string; readonly url: string; readonly count: number };
+  readonly geometry: { readonly type: 'MultiPolygon'; readonly coordinates: number[][][][] };
 }
 
 /**
- * Parses resources.geojson. Features with malformed geometry, an unsafe
- * name, or a URL outside the 3DEP bucket are skipped.
+ * One ring of the compact format: integers (degrees x scale), the first point
+ * and then the difference from the previous point; the closing point is not
+ * stored. Returns the closed ring in degrees, or null when it is malformed.
+ */
+function decodeRing(enc: unknown, scale: number): number[][] | null {
+  if (!Array.isArray(enc) || enc.length < 6 || enc.length % 2 !== 0) return null;
+  const out: number[][] = [];
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i < enc.length; i += 2) {
+    const dx: unknown = enc[i];
+    const dy: unknown = enc[i + 1];
+    if (!Number.isSafeInteger(dx) || !Number.isSafeInteger(dy)) return null;
+    x += dx as number;
+    y += dy as number;
+    const lng = x / scale;
+    const lat = y / scale;
+    if (!(Math.abs(lng) <= 360 && Math.abs(lat) <= 90)) return null;
+    out.push([lng, lat]);
+  }
+  out.push([out[0]![0]!, out[0]![1]!]);
+  return out;
+}
+
+/**
+ * Reads the compact project index of scripts/build-catalog.mjs and returns it
+ * as a GeoJSON FeatureCollection, for parseCatalog and the outline layer. The
+ * URL of a project is `<bucket>/<name>/ept.json`. Rows with a malformed field
+ * or an unsafe name are skipped; a polygon whose outer ring is malformed is skipped.
+ */
+export function decodeCatalog(json: unknown): { readonly type: 'FeatureCollection'; readonly features: readonly CatalogFeature[] } {
+  if (!isRecord(json) || json.format !== CATALOG_FORMAT || !Array.isArray(json.projects)) throw new Error('catalog: unknown index format');
+  const scale = json.scale;
+  if (typeof scale !== 'number' || !(scale >= 1 && scale <= 1e9)) throw new Error('catalog: bad scale');
+  const features: CatalogFeature[] = [];
+  for (const row of json.projects as unknown[]) {
+    if (!Array.isArray(row)) continue;
+    const [id, name, count, polys]: unknown[] = row;
+    if (typeof id !== 'number' || typeof name !== 'string' || !SAFE_NAME.test(name) || !Array.isArray(polys)) continue;
+    const coordinates: number[][][][] = [];
+    for (const poly of polys as unknown[]) {
+      if (!Array.isArray(poly)) continue;
+      const outer = decodeRing(poly[0], scale);
+      if (!outer) continue;
+      const holes = poly.slice(1).map((r) => decodeRing(r, scale)).filter((r): r is number[][] => r !== null);
+      coordinates.push([outer, ...holes]);
+    }
+    if (coordinates.length === 0) continue;
+    features.push({
+      type: 'Feature',
+      properties: { id, name, url: `${BUCKET_URL}${name}/ept.json`, count: typeof count === 'number' ? count : 0 },
+      geometry: { type: 'MultiPolygon', coordinates },
+    });
+  }
+  return { type: 'FeatureCollection', features };
+}
+
+/**
+ * Parses the project index as GeoJSON (resources.geojson, or the output of
+ * decodeCatalog). Features with malformed geometry, an unsafe name, or a URL
+ * outside the 3DEP bucket are skipped.
  */
 export function parseCatalog(json: unknown): Catalog {
   if (!isRecord(json) || !Array.isArray(json.features)) throw new Error('catalog: not a FeatureCollection');

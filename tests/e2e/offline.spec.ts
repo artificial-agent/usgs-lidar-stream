@@ -6,7 +6,7 @@ import type { AppStats } from '../../src/main';
 // with fixtures, so these tests do not depend on external services.
 
 const fixture = (name: string): Buffer => readFileSync(new URL(`../fixtures/${name}`, import.meta.url));
-const CATALOG = fixture('catalog-denver.geojson');
+const CATALOG = fixture('catalog-denver.json');
 const EPT = fixture('CO_Denver_2008-ept.json');
 const LAZ = fixture('CO_Denver_2008-0-0-0-0.laz');
 const BUCKET = 'https://s3-us-west-2.amazonaws.com/usgs-lidar-public/CO_Denver_2008';
@@ -25,7 +25,7 @@ async function mockWorld(page: Page, o: MockOptions = {}): Promise<{ nodeRequest
   let catalogFails = o.catalogFailures ?? 0;
   let nodeFails = o.nodeFailures ?? 0;
   let nodeRequests = 0;
-  await page.route('**/catalog.geojson', (r) => (catalogFails-- > 0 ? r.fulfill({ status: 503, body: '' }) : r.fulfill({ contentType: 'application/json', body: CATALOG })));
+  await page.route('**/catalog.json', (r) => (catalogFails-- > 0 ? r.fulfill({ status: 503, body: '' }) : r.fulfill({ contentType: 'application/json', body: CATALOG })));
   await page.route('https://basemaps.cartocdn.com/**', (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ version: 8, sources: {}, layers: [] }) }));
   await page.route(`${BUCKET}/ept.json`, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: EPT }));
   await page.route(`${BUCKET}/ept-hierarchy/0-0-0-0.json`, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: '{"0-0-0-0": 27926}' }));
