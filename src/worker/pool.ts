@@ -37,7 +37,11 @@ export interface WorkerLike {
 }
 
 export interface PoolOptions {
-  /** A job without an answer after this time fails as transient, and the pool checks its worker. */
+  /**
+   * A job without an answer or a progress message for this time fails as transient, and the pool
+   * checks its worker. Progress messages restart the time, so a slow download that still receives
+   * data does not time out; a stalled download or a hung decode does.
+   */
   readonly jobTimeoutMs: number;
   /** A worker that does not answer a ping in this time is replaced. */
   readonly pingTimeoutMs: number;
@@ -49,7 +53,7 @@ export const DEFAULT_POOL_OPTIONS: PoolOptions = { jobTimeoutMs: 30_000, pingTim
 
 interface Pending {
   readonly worker: number;
-  readonly timer: ReturnType<typeof setTimeout>;
+  timer: ReturnType<typeof setTimeout>;
   resolve(r: DecodeResult): void;
   reject(e: Error): void;
 }
@@ -138,7 +142,7 @@ export class DecodePool implements Decoder {
     const slot = this.slots[p.worker]!;
     // Abort the request; a late answer for this id is ignored.
     slot.worker.postMessage({ type: 'cancel', id });
-    this.settle(id, p, () => p.reject(new TransientError(`decode timed out after ${this.opts.jobTimeoutMs / 1000} s`)));
+    this.settle(id, p, () => p.reject(new TransientError(`decode job made no progress for ${this.opts.jobTimeoutMs / 1000} s`)));
     // A worker with a blocked event loop (a hung decode) cannot answer: check it.
     if (slot.ping) return;
     const pingId = this.nextId++;
@@ -158,6 +162,11 @@ export class DecodePool implements Decoder {
     }
     const p = this.pending.get(msg.id);
     if (!p) return;
+    if (msg.type === 'progress') {
+      clearTimeout(p.timer);
+      p.timer = setTimeout(() => this.onTimeout(msg.id), this.opts.jobTimeoutMs);
+      return;
+    }
     if (msg.type === 'result') {
       this.respawnsInRow = 0;
       this.settle(msg.id, p, () => p.resolve(msg));

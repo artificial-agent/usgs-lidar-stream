@@ -48,7 +48,13 @@ export interface Pong {
   readonly id: number;
 }
 
-export type WorkerResponse = DecodeResult | DecodeError | Pong;
+/** Sign of life for an open job: download bytes arrived, or the decode starts. The pool restarts the job timeout. */
+export interface Progress {
+  readonly type: 'progress';
+  readonly id: number;
+}
+
+export type WorkerResponse = DecodeResult | DecodeError | Pong | Progress;
 
 /** The buffers of a result, so postMessage moves them instead of copying. */
 export function transferList(p: ShadedPoints, occupancy: Uint8Array): ArrayBuffer[] {
