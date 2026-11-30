@@ -33,7 +33,8 @@ export function legendKey(i: LegendInput): string {
   return [i.mode, i.overview, i.footprints, i.zRange?.map((v) => v.toFixed(0)).join() ?? '', i.projects.map((p) => p.id).join(), cls, i.rgb].join('|');
 }
 
-const int = (v: number): string => Math.round(v).toLocaleString('en-US');
+// `|| 0` turns -0 into 0, so a value just below zero reads `0 m`, not `-0 m`.
+const int = (v: number): string => (Math.round(v) || 0).toLocaleString('en-US');
 /** A height in metres and feet: `1,609 m (5,280 ft)`. */
 export const heightText = (m: number): string => `${int(m)} m (${int(m * 3.28084)} ft)`;
 
