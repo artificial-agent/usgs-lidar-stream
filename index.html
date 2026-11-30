@@ -305,7 +305,8 @@
 
       /* Top centre: message for an empty or failed view, with one action. */
       #notice {
-        top: 8px; left: 50%; transform: translateX(-50%); max-width: min(460px, calc(100vw - 16px)); box-sizing: border-box;
+        /* Centered in the map area left of the panel (280 px wide, 8 px from the edge), so the panel never covers it. */
+        top: 8px; left: calc((100vw - 296px) / 2); transform: translateX(-50%); max-width: min(460px, calc(100vw - 312px)); box-sizing: border-box;
         display: flex; gap: 10px; align-items: center; padding: 8px 8px 8px 12px; border-radius: var(--radius); box-shadow: var(--shadow); color: var(--text); font-size: 13px;
       }
       #notice-text { flex: 1 1 auto; }

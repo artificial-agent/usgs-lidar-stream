@@ -35,6 +35,18 @@ export function clampBudget(millions: number): number {
   return Math.max(BUDGET_MIN_M, Math.min(BUDGET_MAX_M, millions));
 }
 
+/**
+ * The query string with `budget` (millions) for a point budget that differs from
+ * the default, and without it for the default. Other parameters stay. Pure.
+ */
+export function withBudget(search: string, budget: number, defaultBudget: number): string {
+  const q = new URLSearchParams(search);
+  if (budget === defaultBudget) q.delete('budget');
+  else q.set('budget', String(+(budget / 1e6).toFixed(2)));
+  const text = q.toString().replace(/=(?=&|$)/g, '');
+  return text ? `?${text}` : '';
+}
+
 /** True when the query string asks for the developer HUD (`?debug`). */
 export function hasDebug(search: string): boolean {
   return new URLSearchParams(search).has('debug');

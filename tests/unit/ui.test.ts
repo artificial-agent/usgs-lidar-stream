@@ -5,7 +5,7 @@ import { heightText } from '../../src/ui/legend';
 import { viewNotice, type NoticeInput } from '../../src/ui/notice';
 import { formatLatLng, formatPointInfo, formatProjectInfo, tooltipPosition } from '../../src/ui/readout';
 import { metersPerPixel, scaleBar } from '../../src/ui/scale';
-import { clampBudget, formatHash, formatSearch, hasDebug, parseBudget, parseHash, parseUrlSettings, type UrlSettings } from '../../src/ui/url';
+import { clampBudget, formatHash, formatSearch, hasDebug, parseBudget, parseHash, parseUrlSettings, withBudget, type UrlSettings } from '../../src/ui/url';
 
 describe('URL state', () => {
   it('round-trips the camera through the hash', () => {
@@ -53,6 +53,10 @@ describe('view settings in the URL', () => {
   });
   it('writes only the settings that differ from the defaults and keeps other parameters', () => {
     expect(formatSearch('', defaults, defaults)).toBe('');
+    // Max points: written when it differs from the default, removed when it is the default again.
+    expect(withBudget('?budget=5&debug', 20e6, 5e6)).toBe('?budget=20&debug');
+    expect(withBudget('?budget=20&color=survey', 5e6, 5e6)).toBe('?color=survey');
+    expect(withBudget('', 2.5e6, 5e6)).toBe('?budget=2.5');
     expect(formatSearch('?budget=2&debug', { ...defaults, colorMode: 'project', shading: false }, defaults)).toBe('?budget=2&debug&color=survey&shading=0');
     expect(formatSearch('?color=survey&shading=0', defaults, defaults)).toBe('');
   });
