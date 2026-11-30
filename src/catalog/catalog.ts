@@ -110,6 +110,7 @@ function decodeRing(enc: unknown, scale: number): number[][] | null {
     y += dy as number;
     const lng = x / scale;
     const lat = y / scale;
+    // A ring that crosses the antimeridian can continue past +-180 degrees.
     if (!(Math.abs(lng) <= 360 && Math.abs(lat) <= 90)) return null;
     out.push([lng, lat]);
   }
