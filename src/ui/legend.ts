@@ -36,7 +36,8 @@ export function legendKey(i: LegendInput): string {
 // `|| 0` turns -0 into 0, so a value just below zero reads `0 m`, not `-0 m`.
 const int = (v: number): string => (Math.round(v) || 0).toLocaleString('en-US');
 /** A height in metres and feet: `1,609 m (5,280 ft)`. */
-export const heightText = (m: number): string => `${int(m)} m (${int(m * 3.28084)} ft)`;
+// A height that rounds to 0 m reads `0 m (0 ft)`, not `0 m (-1 ft)`.
+export const heightText = (m: number): string => (Math.round(m) === 0 ? '0 m (0 ft)' : `${int(m)} m (${int(m * 3.28084)} ft)`);
 
 /** Rebuilds the legend. */
 export function renderLegend(root: HTMLElement, i: LegendInput): void {

@@ -142,7 +142,7 @@ describe('counts and heights', () => {
   it('gives heights in metres and feet', () => {
     expect(heightText(1588.4)).toBe('1,588 m (5,211 ft)');
     // Sea level: no minus sign on a rounded zero.
-    expect(heightText(-0.3)).toBe('0 m (-1 ft)');
+    expect(heightText(-0.3)).toBe('0 m (0 ft)');
     expect(heightText(-0.1)).toBe('0 m (0 ft)');
   });
 });
