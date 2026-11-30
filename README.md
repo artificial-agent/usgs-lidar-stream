@@ -70,11 +70,12 @@ The script uses the host network of Docker, so that your browser can open the de
 | Turn and tilt | Right-drag, or hold Ctrl and drag. | Turn and tilt with two fingers. |
 | Read a point | Point at the data. | Tap the data. |
 
-- The compass button turns the map to north up. The 2D / 3D button changes between a view straight down and a tilted view.
-- When you zoom out to a large area, the map shows the survey outlines and their years. Zoom in to load the points.
-- When the view shows no points, a message on the map tells you why. For example, no survey covers the area, or the view shows too large an area.
-- Type a town, a state, or a ZIP code in the search box, and push the Enter key. The map moves to the first match. The list below the box shows the other matches.
-- The address in your browser holds the view. Copy the address to share the view.
+- The buttons at the bottom left of the map zoom in and out, turn the map to north up, and change between a 2D view and a 3D view. On a phone, these buttons are at the top right.
+- When you zoom out to a large area, the map shows the survey outlines and their years. Click an outline to fly to that survey, or click **Zoom in to see points**.
+- When the view shows no points, a message on the map tells you why. Where no survey covers the area, click **Go to the nearest survey**.
+- Type a town, a state, or a ZIP code in the search box, and push the Enter key. The map moves to the first match. A button below the box shows the other matches.
+- The address in your browser holds the view, the **Color by** setting, and the switches. Copy the address to share the view. The Back button of your browser returns to the view before a search or a jump.
+- The intro card opens on your first visit. The **About** button at the top of the panel opens it again.
 
 ### Controls
 
@@ -102,6 +103,8 @@ Your files stay in your browser. The app does not upload them. A cost map must b
 ### URL options
 
 - `?budget=2` sets **Max points** to 2 million at the start.
+- `?color=` sets **Color by**. The values are `height`, `surface`, `brightness`, `photo`, and `survey`.
+- `shading`, `bareground`, `hidestray`, and `outlines` set **3D shading**, **Bare ground only**, **Hide stray points**, and **Survey outlines**. Use `1` for on and `0` for off, for example `?color=surface&bareground=1`.
 - `?debug` shows a developer HUD. In a production build, it also adds `window.__lidar` (statistics and camera control).
 
 ## Data and credits
@@ -111,7 +114,7 @@ The MIT License of this repository covers the code only. It does not cover the d
 | Data | Source | Terms |
 |---|---|---|
 | Point clouds | [USGS 3D Elevation Program (3DEP)](https://www.usgs.gov/3d-elevation-program), from the public bucket `usgs-lidar-public` on AWS ([Registry of Open Data on AWS](https://registry.opendata.aws/usgs-lidar/)) | Public domain. Credit: U.S. Geological Survey, 3D Elevation Program. |
-| Survey catalog, `public/catalog.geojson` | Made from `boundaries/resources.geojson` in [`hobuinc/usgs-lidar`](https://github.com/hobuinc/usgs-lidar) at commit [`89b11ae`](https://github.com/hobuinc/usgs-lidar/tree/89b11aec74a6578ad7ce597b9d4eab1652363936) | The upstream repository states no license. Thus the MIT License of this repository does not apply to this file. |
+| Survey catalog, `public/catalog.json` | Made from `boundaries/resources.geojson` in [`hobuinc/usgs-lidar`](https://github.com/hobuinc/usgs-lidar) at commit [`89b11ae`](https://github.com/hobuinc/usgs-lidar/tree/89b11aec74a6578ad7ce597b9d4eab1652363936) | The upstream repository states no license. Thus the MIT License of this repository does not apply to this file. |
 | Basemap | [CARTO](https://carto.com/attributions) Dark Matter style, with map data from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | The CARTO terms apply. The OpenStreetMap data is under the Open Database License (ODbL). |
 | Place search | [OpenStreetMap Nominatim](https://nominatim.org/) | [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/) |
 
@@ -129,6 +132,7 @@ Your browser also gets data from the USGS bucket on AWS and from the CARTO basem
 - **Survey boundaries.** Along a boundary, a narrow band can show points from both surveys.
 - **Flat map.** The basemap has no terrain. In steep terrain, the points far from the center of the view can be above or below the map.
 - **Water.** Lakes and rivers show few or no points, because water reflects almost no laser light.
+- **Surface type names.** The files in the archive do not tell which list of class codes a survey uses. The app selects the list from the year of the survey. For a survey that does not follow the list of its year, some names in the legend can be wrong.
 - **New surveys.** The survey catalog is a copy from a fixed date. A new USGS survey shows only after an update of the catalog.
 - **Speed.** The app needs WebGL 2. On a phone or a computer without a graphics card, set a lower **Max points** value for a faster view.
 

@@ -10,7 +10,7 @@ This document describes the internal design of LiDAR Explorer. For the use of th
 | EPT | Entwine Point Tiles. The archive keeps each project as an EPT octree of LAZ files. |
 | Node | One cell of the octree. Each node is one LAZ file. EPT levels are additive: a child node adds points to the points of its parent. |
 | Footprint | The outline of a project in the catalog. The UI calls the footprints "survey outlines". |
-| Catalog | The file `public/catalog.geojson`. It holds the footprint, the name and the EPT URL of each project. |
+| Catalog | The file `public/catalog.json`. It holds the footprint, the name and the point count of each project. The app makes the EPT URL from the name. |
 | SSE | Screen-space error: the point spacing of a node, in screen pixels. |
 | Trajectory | A line overlay from a GeoJSON, KML or GPX file. The UI calls it a "GPS track". |
 | Costmap | A raster overlay from a single-band GeoTIFF file. The UI calls it a "cost map". |
@@ -18,7 +18,7 @@ This document describes the internal design of LiDAR Explorer. For the use of th
 ## Data flow
 
 ```
-catalog.geojson ──> catalog (footprints, years, URL check) ──┐
+catalog.json ─────> catalog (footprints, years, URL check) ──┐
                                                               v
 deck.gl camera ──> view (camera, box, zoom) ──> StreamEngine.update()
                                                    │  projectsInView    (pure)
@@ -72,7 +72,15 @@ Where the newer project has no data (for example, a gap in its coverage), the ol
 
 **Hillshade.** The worker puts the points of each node into a grid of the highest z in each cell. It calculates a Lambert factor for each cell from the slope (light from the northwest, 45 degrees above the horizon). Flat ground keeps its full color. The UI control is **3D shading**.
 
-**Noise.** Some older 3DEP projects contain a layer of returns from clouds, about 600 m above the ground. An example is `USGS_LPC_CO_SoPlatteRiver_Lot5_2013_LAS_2015` over Denver. In that project, most of these points have class 11. In LAS 1.0 to 1.3 data that follows the USGS Lidar Base Specification v1.0, class 11 means "withheld". In LAS 1.4, class 11 means "road surface". Thus **Hide stray points** hides class 11 only in nodes with point formats 0 to 5. It also hides class 7 (low point), class 18 (high noise), and the points with the LAS withheld flag. The elevation color range uses only the visible points, so hidden noise does not change it.
+**Noise.** Some older 3DEP projects contain a layer of returns from clouds, about 600 m above the ground. An example is `USGS_LPC_CO_SoPlatteRiver_Lot5_2013_LAS_2015` over Denver. In that project, most of these points have class 11. In the USGS Lidar Base Specification before 2018, class 11 means "withheld". In the ASPRS list of LAS 1.4, class 11 means "road surface". The archive files of the checked projects all use LAS 1.2 with point format 1, so the file format cannot tell the two lists apart. Thus the app selects the class list from the year of the project (`classSchemeOf` in `src/color/modes.ts`):
+
+| Year of the project | Class list | Class 10 | Class 11 | Class 17 |
+|---|---|---|---|---|
+| 2014 or earlier, or no year | USGS 2012 | Ground near water edges (ignored ground) | Left out (withheld) | Other (set by the survey) |
+| 2015 to 2017 | USGS 2014 | Ground near water edges (ignored ground) | Left out (withheld) | Bridge deck |
+| 2018 or later | ASPRS | Rail | Road surface | Bridge deck |
+
+**Hide stray points** hides class 11 only with the two USGS lists. It also hides class 7 (low point), class 18 (high noise), and the points with the LAS withheld flag. **Bare ground only** keeps the ignored ground (class 10 with the USGS lists, class 20 with the ASPRS list). Sources: USGS Lidar Base Specification v1.2, table 6, and the [revision history](https://www.usgs.gov/ngp-standards-and-specifications/lidar-base-specification-revision-history) of the specification. The elevation color range uses only the visible points, so hidden noise does not change it.
 
 **Security.** The app writes text into the page only with `textContent`. The catalog parser accepts only bucket URLs and plain project names. The production build has a Content Security Policy (`vite.config.ts`). Scripts come from the app origin only, plus `wasm-unsafe-eval` for laz-perf. Network requests go only to the app origin, the 3DEP bucket, Nominatim and CARTO.
 
@@ -90,11 +98,12 @@ These results come from a check of each source on 2026-10-16, at commit `90b8618
 | CORS preflight | A request with a `Range` header causes a preflight, and S3 returns HTTP 403. Thus the viewer uses only plain GET requests. |
 | EPT SRS | `EPSG:3857` in each project of the check. The viewer rejects a project with a different SRS. |
 | `hobuinc/usgs-lidar` `boundaries/resources.geojson` | 2,282 projects at commit `89b11ae` (2026-10-16), 8.7 MB, with `name`, `id`, `count` and `url`. The file has no year field. The upstream file changes each day. |
-| `public/catalog.geojson` | The same projects with only `id`, `name`, `url` and `count`, and coordinates at 5 decimals: 4.4 MB (1.2 MB with gzip). The app loads this file from its own origin. |
 
 ### Catalog
 
-`npm run build:catalog [git-ref]` runs `scripts/build-catalog.mjs`. The script downloads the upstream index at a pinned commit and writes `public/catalog.geojson`. It keeps a feature only when the name is a plain identifier (`A-Z a-z 0-9 _ . -`) and the URL is an `ept.json` directly below `https://s3-us-west-2.amazonaws.com/usgs-lidar-public/`. The app does the same check again when it loads the file. To get new projects, run the script with a newer commit (or `master`), and commit the result.
+`npm run build:catalog [git-ref]` runs `scripts/build-catalog.mjs`. The script downloads the upstream index at a pinned commit and writes `public/catalog.json`. It keeps a project only when the name starts with a letter or a digit and has only the characters `A-Z a-z 0-9 _ . -`, and when the upstream URL is `<bucket>/<name>/ept.json` directly below `https://s3-us-west-2.amazonaws.com/usgs-lidar-public/`. The app makes the URL from the name, and it does the name check again when it loads the file.
+
+The file is compact JSON. Each project is a row with `id`, `name`, `count` and the footprint. The coordinates are integers at 5 decimals. Each ring stores its first point and then the step to each next point. The file is 1.9 MB (0.58 MB with gzip). The page preloads it from the `<head>`, so the download starts before the app code runs. To get new projects, run the script with a newer commit (or `master`), and commit the result.
 
 The acquisition year comes from the project name, because the upstream index has no year field.
 
@@ -138,7 +147,7 @@ To publish a fork, set **Settings → Pages → Source** to **GitHub Actions** i
 
 - **Overlap order is by year only.** The viewer prefers the newest acquisition. It does not compare quality levels (QL0 to QL3) or point density. A newer project with less detail hides an older project with more detail.
 - **Seam overlap.** At a project boundary, the older data overlaps the newer data by about one occupancy cell (two point spacings). Where the two projects have different heights (for example, a new building), this band shows points of both years.
-- **Noise rule for class 11.** The rule "class 11 is withheld in LAS 1.0 to 1.3 data" comes from the USGS Lidar Base Specification v1.0 and from the data. A LAS 1.2 project that uses class 11 for roads loses its roads while **Hide stray points** is on. Cloud returns with other classes (1, 17) stay visible.
+- **Class list from the year.** The app selects the class list from the year of the project (see **Noise**). A project that does not follow the list of its year shows wrong class names. For example, a 2016 project that uses class 11 for roads loses its roads while **Hide stray points** is on. Cloud returns with other classes (1, 17) stay visible.
 - **Less detail in older data.** An older project gets a lower priority where a newer project overlaps it. When the budget is full, areas that only the older project covers can show less detail.
 - **Footprints for the active set.** The viewer selects the active projects with the footprints, at most 24 for each view. A footprint that is too small can exclude a project from a view.
 - **No off-screen cache margin.** The budget limits the cache and the view together. The view usually fills the budget, so the nodes off the screen leave the cache immediately. A pan back loads them again.
