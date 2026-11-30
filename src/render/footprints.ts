@@ -1,15 +1,16 @@
 import type { Layer, WebMercatorViewport } from '@deck.gl/core';
 import { GeoJsonLayer, TextLayer } from '@deck.gl/layers';
 import type { Catalog, ProjectEntry } from '../catalog/catalog';
+import { displayName } from '../catalog/displayName';
 import type { ColorLut } from '../color/colormap';
 import { YEAR_RANGE } from '../config';
 import { mercatorToLngLat } from '../geo/mercator';
 import { bboxIntersects, type Bbox } from '../geo/polygon';
-import { placeLabels, type LabelCandidate } from './labels';
+import { labelPolicy, placeLabels, type LabelCandidate } from './labels';
 
 type Rgba = [number, number, number, number];
 
-/** Colour of an acquisition year on the viridis ramp; grey for an unknown year. */
+/** Colour of an acquisition year on the year table (see buildYearLut); grey for an unknown year. */
 export function yearColor(lut: ColorLut, year: number | null, alpha: number): Rgba {
   if (year === null) return [150, 150, 150, alpha];
   const t = Math.max(0, Math.min(1, (year - YEAR_RANGE[0]) / (YEAR_RANGE[1] - YEAR_RANGE[0])));
@@ -20,6 +21,9 @@ export function yearColor(lut: ColorLut, year: number | null, alpha: number): Rg
 export interface FootprintFeature {
   readonly properties: { readonly name: string; readonly year: number | null; readonly count?: number };
 }
+
+/** Outline colour under the pointer (accent, see --accent in index.html). */
+const HIGHLIGHT: Rgba = [92, 200, 224, 120];
 
 interface Label {
   readonly position: [number, number];
@@ -41,6 +45,13 @@ const area = (b: Bbox): number => (b[2] - b[0]) * (b[3] - b[1]);
 /** Text width estimate in pixels for the label font. */
 const textWidth = (s: string, size: number): number => s.length * size * 0.58 + 8;
 
+/** Screen area of a box in EPSG:3857, px² (from two corners; good enough to rank and filter). */
+function screenArea(vp: WebMercatorViewport, b: Bbox): number {
+  const [x0, y0] = vp.project(mercatorToLngLat(b[0], b[1]));
+  const [x1, y1] = vp.project(mercatorToLngLat(b[2], b[3]));
+  return Math.abs((x1! - x0!) * (y1! - y0!));
+}
+
 export interface FootprintView {
   readonly viewport: WebMercatorViewport;
   readonly viewBbox: Bbox;
@@ -53,10 +64,12 @@ export interface FootprintView {
 /**
  * Project outlines coloured by year, with labels that do not overlap. The
  * GeoJSON layer is created once per change of the active set; the labels
- * follow the camera.
+ * follow the camera. Below the streaming zoom, an outline is pickable: it
+ * lights up under the pointer, and a click flies to it.
  */
 export class FootprintLayers {
   private readonly anchors: Map<number, [number, number]>;
+  private readonly names: Map<number, string>;
   private outline: { key: string; layer: Layer } | null = null;
 
   constructor(
@@ -65,6 +78,8 @@ export class FootprintLayers {
     private readonly lut: ColorLut,
   ) {
     this.anchors = labelAnchors(catalog);
+    // Plain hyphen: the label font atlas has ASCII characters only.
+    this.names = new Map(catalog.map((p) => [p.id, displayName(p.name, p.year).replace('–', '-')]));
   }
 
   layers(v: FootprintView): Layer[] {
@@ -83,9 +98,11 @@ export class FootprintLayers {
       stroked: true,
       filled: true,
       pickable: !streaming,
-      getFillColor: (f: FootprintFeature) => yearColor(lut, f.properties.year, streaming ? 0 : 28),
+      autoHighlight: !streaming,
+      highlightColor: HIGHLIGHT,
+      getFillColor: (f: FootprintFeature) => yearColor(lut, f.properties.year, streaming ? 0 : 18),
       // An active outline uses a light colour: a dark line over points looks like a gap in the data.
-      getLineColor: (f: FootprintFeature) => (active.has(f.properties.name) ? [235, 235, 235, streaming ? 70 : 220] : yearColor(lut, f.properties.year, streaming ? 90 : 160)),
+      getLineColor: (f: FootprintFeature) => (active.has(f.properties.name) ? [235, 235, 235, streaming ? 70 : 220] : yearColor(lut, f.properties.year, streaming ? 90 : 170)),
       getLineWidth: (f: FootprintFeature) => (active.has(f.properties.name) && !streaming ? 2 : 1),
       lineWidthUnits: 'pixels',
       updateTriggers: { getFillColor: key, getLineColor: key, getLineWidth: key },
@@ -96,19 +113,20 @@ export class FootprintLayers {
   }
 
   private labelLayer(v: FootprintView): Layer {
-    const close = v.viewport.zoom >= 8;
-    const size = close ? 12 : 11;
+    const policy = labelPolicy(v.viewport.zoom);
+    const size = policy.names ? 12 : 11;
     const cands: LabelCandidate[] = [];
     const texts: Label[] = [];
     for (const p of this.catalog) {
       if (!bboxIntersects(p.bbox, v.viewBbox)) continue;
+      if (policy.minArea > 0 && screenArea(v.viewport, p.bbox) < policy.minArea) continue;
       const pos = this.anchors.get(p.id)!;
       const [x, y] = v.viewport.project(pos);
-      const text = close ? `${p.name} (${p.year ?? 'year n/a'})` : String(p.year ?? 'n/a');
+      const text = policy.names ? this.names.get(p.id)! : String(p.year ?? '?');
       cands.push({ x: x!, y: y!, width: textWidth(text, size), height: size + 4, priority: priorityOf(p, v.active) });
       texts.push({ position: pos, text });
     }
-    const keep = placeLabels(cands, v.viewport.width, v.viewport.height, 4, 120);
+    const keep = placeLabels(cands, v.viewport.width, v.viewport.height, policy.gap, policy.max);
     return new TextLayer<Label>({
       id: 'footprint-labels',
       data: keep.map((i) => texts[i]!),

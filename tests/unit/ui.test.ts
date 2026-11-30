@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { placeLabels } from '../../src/render/labels';
+import { labelPolicy, placeLabels } from '../../src/render/labels';
+import { formatCount, statusAnnouncement, viewStatus, type StatusInput } from '../../src/ui/hud';
+import { heightText } from '../../src/ui/legend';
 import { viewNotice, type NoticeInput } from '../../src/ui/notice';
-import { formatLatLng, formatPointInfo } from '../../src/ui/readout';
+import { formatLatLng, formatPointInfo, formatProjectInfo, tooltipPosition } from '../../src/ui/readout';
 import { metersPerPixel, scaleBar } from '../../src/ui/scale';
-import { clampBudget, formatHash, hasDebug, parseBudget, parseHash } from '../../src/ui/url';
+import { clampBudget, formatHash, formatSearch, hasDebug, parseBudget, parseHash, parseUrlSettings, type UrlSettings } from '../../src/ui/url';
 
 describe('URL state', () => {
   it('round-trips the camera through the hash', () => {
@@ -32,6 +34,34 @@ describe('URL state', () => {
   });
 });
 
+describe('view settings in the URL', () => {
+  const defaults: UrlSettings = { colorMode: 'elevation', shading: true, groundOnly: false, hideNoise: true, footprints: true };
+  it('reads the colour mode by its UI word or its internal name, and the switches', () => {
+    expect(parseUrlSettings('?color=surface&shading=0&bareground=1&hidestray=off&outlines=false')).toEqual({
+      colorMode: 'classification',
+      shading: false,
+      groundOnly: true,
+      hideNoise: false,
+      footprints: false,
+    });
+    expect(parseUrlSettings('?color=intensity')).toEqual({ colorMode: 'intensity' });
+    expect(parseUrlSettings('?color=PHOTO')).toEqual({ colorMode: 'rgb' });
+  });
+  it('ignores what it does not know', () => {
+    expect(parseUrlSettings('?color=plaid&shading=maybe&budget=2')).toEqual({});
+    expect(parseUrlSettings('')).toEqual({});
+  });
+  it('writes only the settings that differ from the defaults and keeps other parameters', () => {
+    expect(formatSearch('', defaults, defaults)).toBe('');
+    expect(formatSearch('?budget=2&debug', { ...defaults, colorMode: 'project', shading: false }, defaults)).toBe('?budget=2&debug&color=survey&shading=0');
+    expect(formatSearch('?color=survey&shading=0', defaults, defaults)).toBe('');
+  });
+  it('round-trips all settings', () => {
+    const s: UrlSettings = { colorMode: 'rgb', shading: false, groundOnly: true, hideNoise: false, footprints: false };
+    expect(parseUrlSettings(formatSearch('', s, defaults))).toEqual(s);
+  });
+});
+
 describe('scale bar', () => {
   it('uses 1, 2, 5 steps that fit', () => {
     expect(scaleBar(1, 100)).toEqual({ px: 100, label: '100 m' });
@@ -48,26 +78,65 @@ describe('scale bar', () => {
 });
 
 describe('view notice', () => {
-  const base: NoticeInput = { catalog: { status: 'ready' }, zoom: 12, minZoom: 9, activeProjects: 2, pointsRendered: 10, retryPending: 0, inFlight: 0 };
-  it('explains each empty state', () => {
-    expect(viewNotice({ ...base, catalog: { status: 'loading' } })!.text).toContain('Loading');
-    expect(viewNotice({ ...base, catalog: { status: 'failed', message: 'HTTP 503' } })).toEqual({ text: 'The project index did not load (HTTP 503).', retry: true });
-    expect(viewNotice({ ...base, zoom: 5 })!.text).toContain('Zoom in');
-    expect(viewNotice({ ...base, activeProjects: 0 })!.text).toBe('No 3DEP LiDAR in this view.');
+  const base: NoticeInput = { catalog: { status: 'ready' }, zoom: 12, minZoom: 9, activeProjects: 2, pointsRendered: 10, retryPending: 0, inFlight: 0, footprints: true };
+  it('explains each empty state and offers the next step', () => {
+    expect(viewNotice({ ...base, catalog: { status: 'loading' } })).toEqual({ text: 'Loading the list of surveys…', action: null, detail: '' });
+    expect(viewNotice({ ...base, catalog: { status: 'failed', message: 'HTTP 503' } })).toEqual({ text: 'The list of surveys did not load. Check the connection.', action: 'retry', detail: 'HTTP 503' });
+    expect(viewNotice({ ...base, zoom: 5 })).toMatchObject({ text: 'Zoom in to see the 3D points. Each outline is one survey.', action: 'zoom-in' });
+    expect(viewNotice({ ...base, zoom: 5, footprints: false })!.text).toBe('Zoom in to see the 3D points.');
+    expect(viewNotice({ ...base, activeProjects: 0 })).toMatchObject({ text: 'No laser scan survey covers this place.', action: 'nearest' });
     expect(viewNotice({ ...base, pointsRendered: 0, retryPending: 3 })!.text).toContain('tries again');
     expect(viewNotice(base)).toBeNull();
+  });
+  it('uses no technical words', () => {
+    const texts = [
+      viewNotice({ ...base, catalog: { status: 'loading' } }),
+      viewNotice({ ...base, catalog: { status: 'failed', message: 'x' } }),
+      viewNotice({ ...base, zoom: 5 }),
+      viewNotice({ ...base, activeProjects: 0 }),
+      viewNotice({ ...base, pointsRendered: 0, retryPending: 3 }),
+    ].map((n) => n!.text);
+    for (const t of texts) expect(t).not.toMatch(/project|index|tile|3DEP|LiDAR|EPT/i);
   });
 });
 
 describe('readout', () => {
-  it('formats a point', () => {
+  it('formats a point in plain words, with the raw survey id last', () => {
     expect(formatLatLng(-104.99, 39.74)).toBe('39.74000 N, 104.99000 W');
-    expect(formatPointInfo({ lng: -105, lat: 39, z: 1609.3, classCode: 6, className: 'Building', project: 'CO_Denver_2008', year: 2008 })).toEqual([
-      '39.00000 N, 105.00000 W',
-      'Elevation 1609.3 m (5280 ft)',
-      'Class 6: Building',
-      'CO_Denver_2008 (2008)',
+    expect(formatPointInfo({ lng: -105, lat: 39, z: 1609.3, className: 'Building', survey: 'CO_Denver_2008', year: 2008 })).toEqual([
+      { text: 'Building', kind: 'title' },
+      { text: 'Height 1,609.3 m (5,280 ft)' },
+      { text: 'CO Denver, 2008' },
+      { text: '39.00000 N, 105.00000 W', kind: 'muted' },
+      { text: 'CO_Denver_2008', kind: 'muted' },
     ]);
+  });
+  it('formats a survey with its point count in words', () => {
+    const lines = formatProjectInfo('USGS_LPC_CO_SoPlatteRiver_Lot5_2013_LAS_2015', 2013, 33_711_288_742, 'Click to go there.');
+    expect(lines.map((l) => l.text)).toEqual(['CO South Platte River Lot 5, 2013', 'Surveyed in 2013', '33.7 billion points', 'USGS_LPC_CO_SoPlatteRiver_Lot5_2013_LAS_2015', 'Click to go there.']);
+    expect(formatProjectInfo('CO_X_2010', 2010, 829_412, null)[2]!.text).toBe('829,000 points');
+    expect(formatProjectInfo('CO_X', null, 0, null).map((l) => l.text)).toEqual(['CO X', 'Survey year not known', 'Point count not known', 'CO_X']);
+  });
+  it('places the tooltip next to the pointer and flips it at the screen edges', () => {
+    expect(tooltipPosition(100, 100, 200, 80, 1280, 800)).toEqual([114, 114]);
+    // Near the right and bottom edges: left of and above the pointer.
+    expect(tooltipPosition(1200, 760, 200, 80, 1280, 800)).toEqual([986, 666]);
+    // Never off screen.
+    expect(tooltipPosition(5, 5, 400, 80, 300, 800)[0]).toBe(8);
+  });
+});
+
+describe('counts and heights', () => {
+  it('formats counts in plain words', () => {
+    expect(formatCount(4_224_285_688)).toBe('4.2 billion');
+    expect(formatCount(5_000_000)).toBe('5.0 million');
+    expect(formatCount(829_412)).toBe('829,000');
+    expect(formatCount(27_926)).toBe('27,900');
+    expect(formatCount(1_234)).toBe('1,230');
+    expect(formatCount(500)).toBe('500');
+  });
+  it('gives heights in metres and feet', () => {
+    expect(heightText(1588.4)).toBe('1,588 m (5,211 ft)');
   });
 });
 
@@ -81,12 +150,37 @@ describe('placeLabels', () => {
   });
 });
 
+describe('label policy', () => {
+  it('shows fewer labels, farther apart, when zoomed out', () => {
+    const far = labelPolicy(5);
+    const mid = labelPolicy(6.5);
+    const near = labelPolicy(10);
+    expect(far.max).toBeLessThan(mid.max);
+    expect(mid.max).toBeLessThan(near.max);
+    expect(far.gap).toBeGreaterThan(near.gap);
+    expect(far.names).toBe(false);
+    expect(labelPolicy(8).names).toBe(true);
+    expect(near.minArea).toBe(0);
+  });
+});
+
 describe('status line', () => {
-  it('summarises the streaming state', async () => {
-    const { formatStatus } = await import('../../src/ui/hud');
-    expect(formatStatus({ pointsRendered: 1_234_567, projects: 3, inFlight: 2, retryPending: 0, streaming: true })).toBe('1.23 M points | 3 projects | loading 2 tiles');
-    expect(formatStatus({ pointsRendered: 500, projects: 1, inFlight: 0, retryPending: 0, streaming: true })).toBe('500 points | 1 project | complete');
-    expect(formatStatus({ pointsRendered: 0, projects: 1, inFlight: 0, retryPending: 4, streaming: true })).toBe('0 points | 1 project | 4 waiting for retry');
-    expect(formatStatus({ pointsRendered: 0, projects: 0, inFlight: 0, retryPending: 0, streaming: false })).toBe('Overview: project outlines');
+  const base: StatusInput = { pointsRendered: 0, surveys: 0, loading: 0, retryPending: 0, noticeShown: false };
+  it('says what loads, in plain words, and never "complete" without points', () => {
+    expect(viewStatus({ ...base, loading: 3 })).toEqual({ state: 'loading', text: 'Loading points…' });
+    expect(viewStatus({ ...base, pointsRendered: 1_234_567, surveys: 3, loading: 2 })).toEqual({ state: 'updating', text: '1.2 million points from 3 surveys' });
+    expect(viewStatus({ ...base, pointsRendered: 27_926, surveys: 1 })).toEqual({ state: 'ready', text: '27,900 points from 1 survey' });
+    expect(viewStatus({ ...base, retryPending: 4 }).text).toBe('Waiting for the data server…');
+    expect(viewStatus({ ...base, pointsRendered: 10, surveys: 1, retryPending: 2 }).state).toBe('retry');
+    expect(viewStatus(base)).toEqual({ state: 'empty', text: 'No points in this view.' });
+  });
+  it('hides itself while a notice explains the state', () => {
+    expect(viewStatus({ ...base, pointsRendered: 10, surveys: 1, noticeShown: true })).toEqual({ state: 'hidden', text: '' });
+  });
+  it('gives screen readers one message per state, and none while more points arrive', () => {
+    expect(statusAnnouncement({ state: 'ready', text: '5.0 million points from 3 surveys' })).toBe('Loaded 5.0 million points from 3 surveys.');
+    expect(statusAnnouncement({ state: 'updating', text: 'x' })).toBe('');
+    expect(statusAnnouncement({ state: 'hidden', text: '' })).toBe('');
+    expect(statusAnnouncement({ state: 'loading', text: 'Loading points…' })).toBe('Loading points.');
   });
 });
