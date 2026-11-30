@@ -76,7 +76,8 @@ export interface Intro {
 /**
  * The intro card: a non-modal dialog. It shows on the first visit, and the
  * About button opens it again. Close and Esc do not move the camera; a "Try"
- * button moves it and closes the card. Focus moves into the card and back.
+ * button moves it and closes the card. Focus moves into the card and back,
+ * or to the About button when no element had the focus before.
  */
 export function bindIntro(e: IntroElements, o: IntroOptions): Intro {
   const storage = o.storage ?? (() => window.localStorage);
@@ -88,9 +89,10 @@ export function bindIntro(e: IntroElements, o: IntroOptions): Intro {
     e.dialog.close();
     rememberIntroSeen(storage);
     e.open.setAttribute('aria-expanded', 'false');
-    const target = returnTo && returnTo.isConnected ? returnTo : null;
+    // Back to the element that had the focus; on the first visit nothing had it, so the About button gets it (not the page).
+    const target = returnTo && returnTo.isConnected ? returnTo : e.open;
     returnTo = null;
-    target?.focus({ preventScroll: true });
+    target.focus({ preventScroll: true });
   };
 
   const show = (): void => {

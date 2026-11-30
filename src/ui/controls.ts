@@ -285,7 +285,13 @@ export function bindControls(settings: Settings, h: ControlHandlers): void {
       sample.disabled = false;
     }
   };
-  byId('clear-overlays', HTMLButtonElement).onclick = h.clearOverlays;
+  const clear = byId('clear-overlays', HTMLButtonElement);
+  clear.onclick = () => {
+    const focused = document.activeElement === clear;
+    h.clearOverlays();
+    // The button turns itself off: the focus goes to "Load example", not back to the start of the page.
+    if (focused && clear.disabled) sample.focus({ preventScroll: true });
+  };
 
   // Help text for mouse or touch; a laptop with a touch screen can change between them.
   const hint = byId('hint', HTMLParagraphElement);

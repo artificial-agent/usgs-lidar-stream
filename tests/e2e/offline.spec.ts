@@ -326,6 +326,8 @@ test('shows the intro card on the first visit; Esc closes it without a camera mo
   const hash = await page.evaluate(() => location.hash);
   await page.keyboard.press('Escape');
   await expect(intro).toBeHidden();
+  // Nothing had the focus before the card: it goes to the About button, not to the page.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('about-open');
   await page.waitForTimeout(500);
   expect(await page.evaluate(() => location.hash)).toBe(hash);
   // Not again after a reload.
@@ -461,9 +463,13 @@ test('Your data: plain errors next to the file input, a coverage warning, and a 
   await expect(page.locator('#trajectory-name')).toHaveText('paris.geojson');
   await expect(page.locator('#overlay-info')).toContainText('GPS track: 1 line');
   await expect(page.locator('#clear-overlays')).toBeEnabled();
-  await page.locator('#clear-overlays').click();
+  await page.locator('#clear-overlays').focus();
+  await page.keyboard.press('Enter');
   await expect(page.locator('#trajectory-name')).toHaveText('Choose file');
   await expect(page.locator('#trajectory-msg')).toBeEmpty();
+  // The button turns itself off; the keyboard focus goes to "Load example", not to the page.
+  await expect(page.locator('#clear-overlays')).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('sample-overlays');
 
   await page.locator('#section-quality summary').click();
   await expect(page.locator('#target-px')).toHaveValue('7');
