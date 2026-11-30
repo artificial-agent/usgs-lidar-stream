@@ -25,6 +25,16 @@ export interface FootprintFeature {
 /** Outline colour under the pointer (accent, see --accent in index.html). */
 const HIGHLIGHT: Rgba = [92, 200, 224, 120];
 
+// Constant props and accessors. deck.gl compares some props by reference (a
+// new array of the label padding is a changed prop), and a new layer each
+// frame makes it compute its buffers again.
+const NO_DEPTH = { depthCompare: 'always', depthWriteEnabled: false } as const;
+const LABEL_COLOR: Rgba = [235, 235, 235, 230];
+const LABEL_BACKGROUND: Rgba = [0, 0, 0, 160];
+const LABEL_PADDING: [number, number] = [3, 1];
+const labelPosition = (d: Label): [number, number] => d.position;
+const labelText = (d: Label): string => d.text;
+
 interface Label {
   readonly position: [number, number];
   readonly text: string;
@@ -66,11 +76,15 @@ export interface FootprintView {
  * GeoJSON layer is created once per change of the active set; the labels
  * follow the camera. Below the streaming zoom, an outline is pickable: it
  * lights up under the pointer, and a click flies to it.
+ *
+ * Both layers stay the same objects while their content stays the same, so
+ * that deck.gl computes no buffers again (all footprints have many vertices).
  */
 export class FootprintLayers {
   private readonly anchors: Map<number, [number, number]>;
   private readonly names: Map<number, string>;
   private outline: { key: string; layer: Layer } | null = null;
+  private labels: { key: string; layer: Layer } | null = null;
 
   constructor(
     private readonly catalog: Catalog,
@@ -87,7 +101,8 @@ export class FootprintLayers {
   }
 
   private outlineLayer(v: FootprintView): Layer {
-    const key = `${[...v.active].join('|')}#${v.streaming}`;
+    const activeKey = [...v.active].join('|');
+    const key = `${activeKey}#${v.streaming}`;
     if (this.outline?.key === key) return this.outline.layer;
     const { active, streaming } = v;
     const lut = this.lut;
@@ -100,13 +115,18 @@ export class FootprintLayers {
       pickable: !streaming,
       autoHighlight: !streaming,
       highlightColor: HIGHLIGHT,
-      getFillColor: (f: FootprintFeature) => yearColor(lut, f.properties.year, streaming ? 0 : 18),
+      // While points stream, the fill is fully transparent: skip its draw (the
+      // fill layer stays, so that its triangles are not computed again later).
+      _subLayerProps: { 'polygons-fill': { visible: !streaming } },
+      getFillColor: (f: FootprintFeature) => yearColor(lut, f.properties.year, 18),
       // An active outline uses a light colour: a dark line over points looks like a gap in the data.
       getLineColor: (f: FootprintFeature) => (active.has(f.properties.name) ? [235, 235, 235, streaming ? 70 : 220] : yearColor(lut, f.properties.year, streaming ? 90 : 170)),
       getLineWidth: (f: FootprintFeature) => (active.has(f.properties.name) && !streaming ? 2 : 1),
       lineWidthUnits: 'pixels',
-      updateTriggers: { getFillColor: key, getLineColor: key, getLineWidth: key },
-      parameters: { depthCompare: 'always', depthWriteEnabled: false },
+      // Each colour or width is computed again only when its own inputs change:
+      // the fill never; the line width not while points stream (1 px for all).
+      updateTriggers: { getLineColor: key, getLineWidth: streaming ? 'streaming' : activeKey },
+      parameters: NO_DEPTH,
     });
     this.outline = { key, layer };
     return layer;
@@ -117,6 +137,7 @@ export class FootprintLayers {
     const size = policy.names ? 12 : 11;
     const cands: LabelCandidate[] = [];
     const texts: Label[] = [];
+    const ids: number[] = [];
     for (const p of this.catalog) {
       if (!bboxIntersects(p.bbox, v.viewBbox)) continue;
       if (policy.minArea > 0 && screenArea(v.viewport, p.bbox) < policy.minArea) continue;
@@ -125,21 +146,27 @@ export class FootprintLayers {
       const text = policy.names ? this.names.get(p.id)! : String(p.year ?? '?');
       cands.push({ x: x!, y: y!, width: textWidth(text, size), height: size + 4, priority: priorityOf(p, v.active) });
       texts.push({ position: pos, text });
+      ids.push(p.id);
     }
     const keep = placeLabels(cands, v.viewport.width, v.viewport.height, policy.gap, policy.max);
-    return new TextLayer<Label>({
+    // The same labels as in the last frame (the usual case while the camera moves): the same layer.
+    const key = `${policy.names}|${keep.map((i) => ids[i]).join(',')}`;
+    if (this.labels?.key === key) return this.labels.layer;
+    const layer = new TextLayer<Label>({
       id: 'footprint-labels',
       data: keep.map((i) => texts[i]!),
-      getPosition: (d) => d.position,
-      getText: (d) => d.text,
+      getPosition: labelPosition,
+      getText: labelText,
       getSize: size,
-      getColor: [235, 235, 235, 230],
+      getColor: LABEL_COLOR,
       background: true,
-      getBackgroundColor: [0, 0, 0, 160],
-      backgroundPadding: [3, 1],
+      getBackgroundColor: LABEL_BACKGROUND,
+      backgroundPadding: LABEL_PADDING,
       fontFamily: 'system-ui, sans-serif',
-      parameters: { depthCompare: 'always', depthWriteEnabled: false },
+      parameters: NO_DEPTH,
     });
+    this.labels = { key, layer };
+    return layer;
   }
 }
 

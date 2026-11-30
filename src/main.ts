@@ -141,6 +141,8 @@ const overlays = new OverlayController();
 const renderCache = new NodeRenderCache();
 /** Point layers of the last frame; reused while their inputs stay the same. */
 const layerCache = new Map<string, { layer: Layer; data: NodeRenderData; key: string }>();
+/** The layer list that deck.gl has. */
+let shownLayers: readonly Layer[] = [];
 const elevationLut = buildElevationLut();
 const yearLut = buildYearLut();
 const classLuts: Readonly<Record<ClassScheme, Uint8Array>> = { 'usgs-2012': buildClassificationLut('usgs-2012'), 'usgs-2014': buildClassificationLut('usgs-2014'), asprs: buildClassificationLut('asprs') };
@@ -393,7 +395,12 @@ function render(): void {
     footprints && settings.footprints
       ? footprints.layers({ viewport: vp, viewBbox: viewBboxMercator(vp), active: new Set(engine?.stats.activeProjects ?? []), streaming: viewState.zoom >= minZoom })
       : [];
-  view.setLayers([...fp, ...pointLayers, ...overlays.layers(scene.zShift, settings.costmapOpacity)]);
+  const layers = [...fp, ...pointLayers, ...overlays.layers(scene.zShift, settings.costmapOpacity)];
+  // deck.gl draws the whole scene again for each new layer list; the same layers in a new list are no change.
+  if (layers.length !== shownLayers.length || layers.some((l, i) => l !== shownLayers[i])) {
+    shownLayers = layers;
+    view.setLayers(layers);
+  }
   updateMapControls(viewState);
   setOverview(viewState.zoom < minZoom);
   updateNotice();
