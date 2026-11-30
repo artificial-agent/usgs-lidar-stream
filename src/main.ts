@@ -419,21 +419,24 @@ function rgbCoverage(nodes: readonly LoadedNode[]): RgbCoverage | null {
 
 /**
  * "Photo color" is of no use where no survey in view has photo colours: the
- * option goes grey with a tooltip. A selected option stays selected (the
- * points then show height, and the legend says so).
+ * option goes grey, and its text says why (a select list shows no tooltip of
+ * an option). A selected option stays selected (the points then show height,
+ * and the legend says so). In the overview the whole list is off.
  */
 const rgbOption = document.querySelector<HTMLOptionElement>('#color-mode option[value="rgb"]');
-/** The tooltip of the option before the first change (the panel sets it), or null before that. */
-let rgbTitle: string | null = null;
+/** The text and tooltip of the option before the first change, or null before that. */
+let rgbLabel: { text: string; title: string } | null = null;
 let lastRgb: RgbCoverage = 'all';
 function updateRgbOption(overview: boolean, coverage: RgbCoverage | null): void {
   if (coverage) lastRgb = coverage;
   if (!rgbOption) return;
-  const off = overview || lastRgb === 'none';
-  if (off === rgbOption.disabled) return;
-  rgbTitle ??= rgbOption.title;
-  rgbOption.disabled = off;
-  rgbOption.title = off ? 'No survey in view has photo colors' : rgbTitle;
+  rgbLabel ??= { text: rgbOption.textContent ?? '', title: rgbOption.title };
+  const none = !overview && lastRgb === 'none';
+  const text = none ? `${rgbLabel.text} (none here)` : rgbLabel.text;
+  const title = none ? 'No survey in view has photo colors' : rgbLabel.title;
+  if (rgbOption.disabled !== (overview || none)) rgbOption.disabled = overview || none;
+  if (rgbOption.textContent !== text) rgbOption.textContent = text;
+  if (rgbOption.title !== title) rgbOption.title = title;
 }
 
 let lastLegendKey = '';
