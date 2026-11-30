@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // E2E_PORT lets parallel test runs use separate dev servers.
-const port = Number(process.env.E2E_PORT ?? 5173);
+// An empty value (scripts/docker.sh always passes the variable) means the default.
+const port = Number(process.env.E2E_PORT || 5173);
 
 export default defineConfig({
   testDir: 'tests/e2e',
