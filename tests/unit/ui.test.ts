@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { labelPolicy, placeLabels } from '../../src/render/labels';
 import { formatCount, statusAnnouncement, viewStatus, type StatusInput } from '../../src/ui/hud';
-import { heightText } from '../../src/ui/legend';
+import type { ClassScheme } from '../../src/color/modes';
+import { heightText, legendClasses } from '../../src/ui/legend';
 import { viewNotice, type NoticeInput } from '../../src/ui/notice';
 import { formatLatLng, formatPointInfo, formatProjectInfo, tooltipPosition } from '../../src/ui/readout';
 import { metersPerPixel, scaleBar } from '../../src/ui/scale';
@@ -163,6 +164,33 @@ describe('counts and heights', () => {
     // Sea level: no minus sign on a rounded zero.
     expect(heightText(-0.3)).toBe('0 m (0 ft)');
     expect(heightText(-0.1)).toBe('0 m (0 ft)');
+  });
+});
+
+describe('surface type legend', () => {
+  const flags = (...codes: number[]): Uint8Array => {
+    const f = new Uint8Array(256);
+    for (const c of codes) f[c] = 1;
+    return f;
+  };
+  it('lists each name once over all class codes and surveys, and one "Other" row last', () => {
+    // An older survey (class 10: ground near water edges, class 17: its own class) and a newer one (class 20).
+    const shown = new Map<ClassScheme, Uint8Array>([
+      ['usgs-2012', flags(2, 6, 10, 17, 64)],
+      ['asprs', flags(2, 6, 20, 64)],
+    ]);
+    expect(legendClasses(shown).map((r) => [r.name, r.codes])).toEqual([
+      ['Ground', [2]],
+      ['Building', [6]],
+      ['Ground near water edges', [10, 20]],
+      ['Other', [17, 64]],
+    ]);
+  });
+  it('keeps the name of a single "Other" class, and the colour of the first code of a row', () => {
+    const rows = legendClasses(new Map<ClassScheme, Uint8Array>([['usgs-2012', flags(10, 17)]]));
+    expect(rows.map((r) => r.name)).toEqual(['Ground near water edges', 'Other (set by the survey)']);
+    expect(rows[0]!.rgb).toEqual([120, 90, 60]);
+    expect(legendClasses(new Map())).toEqual([]);
   });
 });
 

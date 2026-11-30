@@ -1,6 +1,6 @@
 import { displayName } from '../catalog/displayName';
 import { lutGradient, type ColorLut } from '../color/colormap';
-import { INTENSITY_FLOOR, PROJECT_PALETTE, type ClassInfo, type ColorMode } from '../color/modes';
+import { classInfo, INTENSITY_FLOOR, PROJECT_PALETTE, type ClassScheme, type ColorMode } from '../color/modes';
 import { YEAR_RANGE } from '../config';
 import { el, ramp, swatch } from './dom';
 
@@ -13,6 +13,49 @@ export interface LegendProject {
 /** How many of the shown surveys have photo colours. */
 export type RgbCoverage = 'all' | 'some' | 'none';
 
+/** One row of the surface-type legend: a name, the class codes with that name, and the colour of the first code. */
+export interface LegendClass {
+  readonly codes: readonly number[];
+  readonly name: string;
+  readonly rgb: readonly [number, number, number];
+}
+
+/** Names of the classes without a name of their own: "Other", "Other (set by the survey)". */
+const isOther = (name: string): boolean => name === 'Other' || name.startsWith('Other ');
+
+/**
+ * The rows of the surface-type legend, from the class codes that show in
+ * each class scheme (flags[code] = 1). In code order, one row per name: two
+ * codes with the same name (class 10 in older surveys and class 20 in newer
+ * ones) share a row. All "Other" classes share one row at the end, named
+ * "Other" when their names differ. Pure.
+ */
+export function legendClasses(shown: ReadonlyMap<ClassScheme, Uint8Array>): LegendClass[] {
+  const rows: { codes: number[]; name: string; rgb: readonly [number, number, number] }[] = [];
+  const byName = new Map<string, (typeof rows)[number]>();
+  let other: (typeof rows)[number] | null = null;
+  for (let k = 0; k < 256; k++) {
+    for (const [scheme, flags] of shown) {
+      if (!flags[k]) continue;
+      const info = classInfo(k, scheme);
+      if (isOther(info.name)) {
+        if (!other) other = { codes: [], name: info.name, rgb: info.rgb };
+        else if (other.name !== info.name) other.name = 'Other';
+        if (!other.codes.includes(k)) other.codes.push(k);
+        continue;
+      }
+      let row = byName.get(info.name);
+      if (!row) {
+        row = { codes: [], name: info.name, rgb: info.rgb };
+        byName.set(info.name, row);
+        rows.push(row);
+      }
+      if (!row.codes.includes(k)) row.codes.push(k);
+    }
+  }
+  return other ? [...rows, other] : rows;
+}
+
 export interface LegendInput {
   readonly mode: ColorMode;
   /** True below the streaming zoom: the map shows footprints, not points. */
@@ -20,8 +63,8 @@ export interface LegendInput {
   readonly footprints: boolean;
   readonly zRange: readonly [number, number] | null;
   readonly projects: readonly LegendProject[];
-  /** The classes in the shown points (after the class filter), in code order. */
-  readonly classes: readonly ClassInfo[] | null;
+  /** The legend rows of the classes in the shown points (after the class filter); see legendClasses. */
+  readonly classes: readonly LegendClass[] | null;
   readonly rgb: RgbCoverage;
   readonly elevationLut: ColorLut;
   readonly yearLut: ColorLut;
@@ -29,7 +72,7 @@ export interface LegendInput {
 
 /** A key that changes when the legend content changes, so the DOM is rebuilt only then. */
 export function legendKey(i: LegendInput): string {
-  const cls = i.classes ? i.classes.map((c) => `${c.code}:${c.name}`).join(',') : '';
+  const cls = i.classes ? i.classes.map((c) => `${c.codes.join('+')}:${c.name}`).join(',') : '';
   return [i.mode, i.overview, i.footprints, i.zRange?.map((v) => v.toFixed(0)).join() ?? '', i.projects.map((p) => p.id).join(), cls, i.rgb].join('|');
 }
 
@@ -75,7 +118,7 @@ function legendContent(i: LegendInput): HTMLElement[] {
         el('div', 'title', 'Surface types in view'),
         ...shown.map((c) => {
           const row = el('div', 'cls');
-          row.title = `Class ${c.code}`;
+          row.title = `${c.codes.length > 1 ? 'Classes' : 'Class'} ${c.codes.join(', ')}`;
           row.append(swatch(`rgb(${c.rgb.join(',')})`), el('span', 'name', c.name));
           return row;
         }),

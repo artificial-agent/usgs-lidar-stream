@@ -7,7 +7,7 @@ import { WebMercatorViewport, type Layer, type MapViewState, type PickingInfo } 
 import { decodeCatalog, parseCatalog, type Catalog, type ProjectEntry } from './catalog/catalog';
 import { nearestSurvey } from './catalog/nearest';
 import { buildElevationLut, buildMagmaLut, buildYearLut } from './color/colormap';
-import { buildClassificationLut, classInfo, classKeepLut, classSchemeOf, isLegacyScheme, type ClassInfo, type ClassScheme } from './color/modes';
+import { buildClassificationLut, classInfo, classKeepLut, classSchemeOf, isLegacyScheme, type ClassScheme } from './color/modes';
 import { BASEMAP_STYLE, CATALOG_PATH, DEFAULT_VIEW, TIMING, workerCount } from './config';
 import { DEFAULT_ENGINE_OPTIONS, StreamEngine, type LoadedNode } from './engine/engine';
 import { placeZoom, usesCentre, type Place } from './geocode/geocode';
@@ -27,7 +27,7 @@ import { bindControls, DEFAULT_SETTINGS, setFileMessage, setOverlayState, setOve
 import { byId, el } from './ui/dom';
 import { formatHud, statusAnnouncement, viewStatus, type StatusState } from './ui/hud';
 import { bindIntro } from './ui/intro';
-import { legendKey, renderCostLegend, renderLegend, type LegendInput, type RgbCoverage } from './ui/legend';
+import { legendClasses, legendKey, renderCostLegend, renderLegend, type LegendClass, type LegendInput, type RgbCoverage } from './ui/legend';
 import { bindMapControls } from './ui/mapControls';
 import { NOTICE_ACTION_LABEL, viewNotice, type CatalogState, type Notice, type NoticeAction } from './ui/notice';
 import { boxOfCorners, noLinesMessage, outsideAllSurveys, outsideMessage, overlayErrorMessage, READER_FAILED, type LngLatBox, type OverlayKind } from './ui/overlayMessages';
@@ -382,8 +382,8 @@ function render(): void {
 
 // --- Legend, notice, status -------------------------------------------------
 
-/** The classes in the shown points (after the class filter), with the names of each survey's class scheme. */
-function shownClasses(nodes: readonly LoadedNode[]): ClassInfo[] {
+/** The legend rows of the classes in the shown points (after the class filter), with the names of each survey's class scheme. */
+function shownClasses(nodes: readonly LoadedNode[]): LegendClass[] {
   const style = nodeStyle();
   const flags = new Map<ClassScheme, Uint8Array>();
   for (const n of nodes) {
@@ -394,18 +394,7 @@ function shownClasses(nodes: readonly LoadedNode[]): ClassInfo[] {
     if (!f) flags.set(scheme, (f = new Uint8Array(256)));
     for (let k = 0; k < 256; k++) if (c[k] && keep[k]) f[k] = 1;
   }
-  // In code order; one row per distinct name of a code.
-  const out: ClassInfo[] = [];
-  for (let k = 0; k < 256; k++) {
-    const names = new Set<string>();
-    for (const [scheme, f] of flags) {
-      if (!f[k]) continue;
-      const info = classInfo(k, scheme);
-      if (!names.has(info.name)) out.push(info);
-      names.add(info.name);
-    }
-  }
-  return out;
+  return legendClasses(flags);
 }
 
 /** How many shown surveys have photo colours; null while no point shows. */
