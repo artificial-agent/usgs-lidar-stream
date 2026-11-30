@@ -193,8 +193,8 @@ describe('scene elevation helpers', () => {
     const [lo, hi] = zRangeNear([city], 0, 0, 10, 0.02, 0.98)!;
     // The pits sit below the ground: the ground sets the low end.
     expect(lo).toBe(1600);
-    // The 98 % quantile is a tower point at 1779 m; the typical top (90 %) is 1620 m: the range ends at 1600 + 2.5 * 20 m.
-    expect(hi).toBe(1650);
+    // The 98 % quantile is a tower point at 1779 m; the typical top (90 %) is 1620 m: the range ends at 1600 + 1.5 * 20 m.
+    expect(hi).toBe(1630);
   });
   it('widens a flat range to one metre', () => {
     expect(zRangeNear([{ ...node, positions: Float32Array.from([0, 0, 7, 1, 1, 7]) }], 1000, 2000, 50, 0, 1)).toEqual([6.5, 7.5]);

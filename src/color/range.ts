@@ -77,7 +77,7 @@ const TYPICAL_TOP = 0.9;
  * saturate, and the ground and the ordinary buildings use more of the ramp;
  * a terrain or a forest, without such a long tail, is not affected.
  */
-const TAIL_LIMIT = 2.5;
+const TAIL_LIMIT = 1.5;
 
 /**
  * Colour range of the points within `radius` of (x, y). The range follows

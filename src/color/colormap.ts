@@ -38,10 +38,11 @@ export function buildViridisLut(): ColorLut {
 /**
  * Where the height ramp starts on viridis. Its first entries are a dark purple
  * that is almost the colour of the dark basemap (contrast 1.3:1), so the
- * lowest points (the ground) were hard to see. From here on, the contrast
- * against the basemap is above 2:1.
+ * lowest points (the ground, which fills most of a view) were hard to see.
+ * From here on, the ramp starts at a blue with a contrast of 2.5:1 against
+ * the basemap.
  */
-export const ELEVATION_RAMP_START = 0.18;
+export const ELEVATION_RAMP_START = 0.25;
 
 /** Linear interpolation in a table at `t` (0..1), one channel. */
 function sample(lut: ColorLut, t: number, ch: number): number {
