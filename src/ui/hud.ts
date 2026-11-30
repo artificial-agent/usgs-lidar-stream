@@ -48,20 +48,68 @@ export function formatHud(h: HudInput): string {
   return lines.join('\n');
 }
 
-export interface StatusInput {
-  readonly pointsRendered: number;
-  readonly projects: number;
-  readonly inFlight: number;
-  readonly retryPending: number;
-  readonly streaming: boolean;
+/** A count in plain words: `4.2 billion`, `5.0 million`, `829,000`, `27,900`, `500`. Pure. */
+export function formatCount(n: number): string {
+  if (n >= 1e9) return `${(n / 1e9).toFixed(1)} billion`;
+  if (n >= 1e6) return `${(n / 1e6).toFixed(1)} million`;
+  if (n >= 1000) {
+    // Three significant digits: the exact number changes too often to read.
+    const step = 10 ** (Math.floor(Math.log10(n)) - 2);
+    return (Math.round(n / step) * step).toLocaleString('en-US');
+  }
+  return String(Math.round(n));
 }
 
-/** One status line for users. Pure. */
-export function formatStatus(s: StatusInput): string {
-  if (!s.streaming) return 'Overview: project outlines';
-  const parts = [`${pts(s.pointsRendered)} points`, `${s.projects} project${s.projects === 1 ? '' : 's'}`];
-  if (s.inFlight > 0) parts.push(`loading ${s.inFlight} tile${s.inFlight === 1 ? '' : 's'}`);
-  if (s.retryPending > 0) parts.push(`${s.retryPending} waiting for retry`);
-  if (s.inFlight === 0 && s.retryPending === 0) parts.push('complete');
-  return parts.join(' | ');
+export interface StatusInput {
+  readonly pointsRendered: number;
+  /** Surveys that the shown points come from. */
+  readonly surveys: number;
+  /** Requests in flight (point data, survey metadata and hierarchy files). */
+  readonly loading: number;
+  readonly retryPending: number;
+  /** True when a notice over the map already explains the state. */
+  readonly noticeShown: boolean;
+}
+
+/**
+ * The state that the status line shows. Screen readers hear a message only
+ * when the state changes, not on each new count.
+ */
+export type StatusState = 'hidden' | 'loading' | 'updating' | 'ready' | 'retry' | 'empty';
+
+export interface ViewStatus {
+  readonly state: StatusState;
+  /** The visible text; '' hides the line. */
+  readonly text: string;
+}
+
+/** The status line for users. Pure. */
+export function viewStatus(s: StatusInput): ViewStatus {
+  if (s.noticeShown) return { state: 'hidden', text: '' };
+  if (s.pointsRendered === 0) {
+    if (s.loading > 0) return { state: 'loading', text: 'Loading points…' };
+    if (s.retryPending > 0) return { state: 'retry', text: 'Waiting for the data server…' };
+    return { state: 'empty', text: 'No points in this view.' };
+  }
+  const text = `${formatCount(s.pointsRendered)} points from ${s.surveys} survey${s.surveys === 1 ? '' : 's'}`;
+  if (s.retryPending > 0 && s.loading === 0) return { state: 'retry', text: `${text}. Some parts did not load yet; trying again.` };
+  // More points on the way: the progress bar shows it; screen readers wait for 'ready'.
+  return { state: s.loading > 0 ? 'updating' : 'ready', text };
+}
+
+/** The message for screen readers when the status state changes to `s`; '' for no message. Pure. */
+export function statusAnnouncement(s: ViewStatus): string {
+  switch (s.state) {
+    case 'loading':
+      return 'Loading points.';
+    case 'ready':
+      return `Loaded ${s.text}.`;
+    case 'retry':
+      return 'Some data did not load. Trying again.';
+    case 'empty':
+      return s.text;
+    case 'updating':
+    case 'hidden':
+      return '';
+  }
 }

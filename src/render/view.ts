@@ -34,7 +34,8 @@ export interface ViewOptions {
   /** Called with the object under the pointer (picking). */
   readonly onHover?: (info: PickingInfo, touch: boolean) => void;
   /** Called with the object under a click or a tap. */
-  readonly onClick?: (info: PickingInfo) => void;
+  /** Called with the object under a click or a tap (null for none) and its canvas position. */
+  readonly onClick?: (info: PickingInfo | null, x: number, y: number) => void;
   /** Called when the basemap style fails to load after all retries. */
   readonly onBasemapError?: (msg: string) => void;
 }
@@ -139,11 +140,28 @@ export function createMapDeckView(opts: ViewOptions): MapDeckView {
       return viewState;
     },
     ...(opts.onHover ? { onHover: (info, e) => opts.onHover!(info, e?.pointerType === 'touch') } : {}),
-    ...(opts.onClick ? { onClick: opts.onClick } : {}),
     getCursor: ({ isDragging }) => (isDragging ? 'grabbing' : hoverClickable ? 'pointer' : 'grab'),
     pickingRadius: 3,
     layers: [],
   });
+
+  // Clicks and taps: the DOM click event and a pick at its position. (The deck.gl
+  // onClick gesture did not fire in deck.gl 9.4 with this controller.) A drag
+  // also ends in a click event: a press that moved is no click.
+  const onClick = opts.onClick;
+  if (onClick) {
+    let down: [number, number] | null = null;
+    opts.deckCanvas.addEventListener('pointerdown', (e) => {
+      down = [e.clientX, e.clientY];
+    });
+    opts.deckCanvas.addEventListener('click', (e) => {
+      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+      const r = opts.deckCanvas.getBoundingClientRect();
+      const x = e.clientX - r.left;
+      const y = e.clientY - r.top;
+      onClick(deck.pickObject({ x, y, radius: 3 }), x, y);
+    });
+  }
 
   return {
     deck,

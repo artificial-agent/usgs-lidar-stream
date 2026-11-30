@@ -42,17 +42,6 @@
       .hint { color: var(--muted); font-size: 11px; }
       [hidden] { display: none !important; }
 
-      /* Top left: status line, optional developer HUD, point readout. */
-      #left { position: absolute; z-index: 2; top: 8px; left: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: calc(100vw - 290px); pointer-events: none; }
-      #left .box { position: static; }
-      #status-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-      #hud { font: 11px/1.45 ui-monospace, monospace; white-space: pre; overflow: hidden; max-width: 100%; }
-      #readout { line-height: 1.5; }
-      #readout div:first-child { font-variant-numeric: tabular-nums; }
-
-      /* Top centre: message for an empty or failed view. */
-      #notice { top: 8px; left: 50%; transform: translateX(-50%); max-width: min(420px, calc(100vw - 16px)); text-align: center; color: #fff; display: flex; gap: 8px; align-items: center; }
-
       /* Bottom left: scale bar. */
       #scale { bottom: 8px; left: 8px; padding: 4px 8px; display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
       #scale-bar { height: 4px; border: 1px solid #ddd; border-top: none; }
@@ -107,6 +96,63 @@
       }
 
       /* === Map track styles: readout, notice actions, progress, WebGL message (map agent adds rules below) === */
+
+      /* Top left: status line and the optional developer HUD. */
+      #left { position: absolute; z-index: 2; top: 8px; left: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: calc(100vw - 290px); pointer-events: none; }
+      #left .box { position: static; }
+      #status-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-size: var(--font-small); color: var(--text); font-variant-numeric: tabular-nums; }
+      #hud { font: 11px/1.45 ui-monospace, monospace; white-space: pre; overflow: hidden; max-width: 100%; }
+
+      /* Screen-reader text: the status changes, once per change. */
+      .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+      /* Top edge: a thin bar while data loads. */
+      #progress { position: fixed; z-index: 5; top: 0; left: 0; right: 0; height: 3px; overflow: hidden; pointer-events: none; background: color-mix(in srgb, var(--accent) 25%, transparent); }
+      #progress::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 35%; background: var(--accent); animation: progress-slide 1.4s ease-in-out infinite; }
+      @keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+      @media (prefers-reduced-motion: reduce) {
+        #progress::after { animation: none; width: 100%; opacity: 0.6; }
+      }
+
+      /* Point readout: a tooltip next to the pointer; main.ts sets the position. */
+      #readout {
+        position: fixed; z-index: 4; left: 0; top: 0; pointer-events: none; max-width: min(300px, calc(100vw - 16px));
+        font-size: var(--font-small); line-height: 1.45; color: var(--text); padding: 7px 10px; border-radius: var(--radius-sm); box-shadow: var(--shadow); overflow-wrap: anywhere;
+      }
+      #readout .title { font-weight: 600; font-size: 13px; }
+      #readout .muted { color: var(--muted); font-size: 11.5px; }
+      #readout div { font-variant-numeric: tabular-nums; }
+
+      /* Top centre: message for an empty or failed view, with one action. */
+      #notice {
+        top: 8px; left: 50%; transform: translateX(-50%); max-width: min(460px, calc(100vw - 16px)); box-sizing: border-box;
+        display: flex; gap: 10px; align-items: center; padding: 8px 8px 8px 12px; border-radius: var(--radius); box-shadow: var(--shadow); color: var(--text); font-size: 13px;
+      }
+      #notice-text { flex: 1 1 auto; }
+      #notice-action {
+        flex: none; min-height: var(--target); padding: 0 12px; border: 0; border-radius: var(--radius-sm); cursor: pointer;
+        background: var(--accent); color: var(--accent-text); font-weight: 600; white-space: nowrap;
+      }
+      #notice-action:hover { filter: brightness(1.1); }
+      #notice-action:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+      /* No WebGL 2: one message on the whole page. */
+      .fatal { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; padding: 24px; box-sizing: border-box; background: #111; color: var(--text); text-align: center; font: var(--font); }
+      .fatal h2 { margin: 0; font-size: 20px; }
+      .fatal p { margin: 0; max-width: 34em; color: var(--muted); }
+
+      /* Basemap credits: folded to an (i) button, in the colors of the page. */
+      #map .maplibregl-ctrl-attrib.maplibregl-compact { background: var(--bg); color: var(--muted); font: 11px/20px system-ui, sans-serif; box-shadow: var(--shadow); }
+      #map .maplibregl-ctrl-attrib a { color: var(--muted); }
+      #map .maplibregl-ctrl-attrib a:hover { color: var(--text); }
+      #map .maplibregl-ctrl-attrib-button { filter: invert(1); background-color: transparent; }
+
+      @media (max-width: 640px) {
+        #left { max-width: calc(100vw - 64px); }
+        /* At the top, clear of the map buttons; the status line hides while a notice shows. */
+        #notice { top: 8px; bottom: auto; left: 8px; right: 52px; transform: none; max-width: none; flex-wrap: wrap; }
+        #notice-action { flex: 1 1 auto; }
+      }
     </style>
   </head>
   <body>
@@ -114,11 +160,13 @@
     <canvas id="deck"></canvas>
 
     <div id="left">
-      <div id="status-line" class="box" aria-live="polite">Starting...</div>
+      <div id="status-line" class="box">Starting…</div>
       <div id="hud" class="box" hidden></div>
-      <div id="readout" class="box" hidden></div>
     </div>
-    <div id="notice" class="box" role="status" hidden><span id="notice-text"></span><button id="notice-retry" type="button" hidden>Retry</button></div>
+    <div id="status-live" class="sr-only" role="status" aria-live="polite"></div>
+    <div id="progress" aria-hidden="true" hidden></div>
+    <div id="readout" class="box" hidden></div>
+    <div id="notice" class="box" role="status" hidden><span id="notice-text"></span><button id="notice-action" type="button" hidden></button></div>
     <div id="scale" class="box"><div id="scale-bar"></div><div id="scale-label" class="hint"></div></div>
     <div id="map-controls">
       <button id="compass" type="button" title="North up" aria-label="Turn the map to north up"><span id="needle"></span></button>

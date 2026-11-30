@@ -35,6 +35,51 @@ export function buildViridisLut(): ColorLut {
   return lutFromHex(VIRIDIS_HEX);
 }
 
+/**
+ * Where the height ramp starts on viridis. Its first entries are a dark purple
+ * that is almost the colour of the dark basemap (contrast 1.3:1), so the
+ * lowest points (the ground) were hard to see. From here on, the contrast
+ * against the basemap is above 2:1.
+ */
+export const ELEVATION_RAMP_START = 0.18;
+
+/** Linear interpolation in a table at `t` (0..1), one channel. */
+function sample(lut: ColorLut, t: number, ch: number): number {
+  const x = Math.max(0, Math.min(1, t)) * (lut.length / 3 - 1);
+  const i = Math.floor(x);
+  const j = Math.min(lut.length / 3 - 1, i + 1);
+  return lut[i * 3 + ch]! + (lut[j * 3 + ch]! - lut[i * 3 + ch]!) * (x - i);
+}
+
+/** The height ramp: viridis from ELEVATION_RAMP_START to its end, 256 entries. The GPU shader uses the same mapping. */
+export function buildElevationLut(): ColorLut {
+  const v = buildViridisLut();
+  const out = new Uint8Array(256 * 3);
+  for (let k = 0; k < 256; k++) {
+    const t = ELEVATION_RAMP_START + (1 - ELEVATION_RAMP_START) * (k / 255);
+    for (let ch = 0; ch < 3; ch++) out[k * 3 + ch] = Math.round(sample(v, t, ch));
+  }
+  return out;
+}
+
+/**
+ * Survey years: amber (older) to coral to orchid (newer). No colour of the
+ * height ramp (viridis), so that an outline colour never reads as a height.
+ */
+const YEAR_STOPS: readonly (readonly [number, number, number])[] = [
+  [240, 170, 60],
+  [240, 110, 90],
+  [215, 110, 230],
+];
+
+/** 256-entry table of the survey-year colours. */
+export function buildYearLut(): ColorLut {
+  const stops = Uint8Array.from(YEAR_STOPS.flat());
+  const out = new Uint8Array(256 * 3);
+  for (let k = 0; k < 256; k++) for (let ch = 0; ch < 3; ch++) out[k * 3 + ch] = Math.round(sample(stops, k / 255, ch));
+  return out;
+}
+
 /** matplotlib `_magma_data` (CC0), 256 RGB entries rounded to 8 bits, as hex. */
 const MAGMA_HEX =
   '00000401000501010601010802010902020b02020d03030f03031204041405041606051806051a07061c08071e090720' +

@@ -60,7 +60,9 @@ test('streams the fixture node, shows a readout and has no console errors', asyn
   expect(stats.activeProjects).toEqual(['CO_Denver_2008']);
   // The stats copy the colour range once a second.
   await expect.poll(() => page.evaluate(() => window.__lidar!.stats.zRange)).not.toBeNull();
-  await expect(page.locator('#status-line')).toContainText('complete');
+  await expect(page.locator('#status-line')).toHaveText('27,900 points from 1 survey');
+  await expect(page.locator('#status-live')).toHaveText('Loaded 27,900 points from 1 survey.');
+  await expect(page.locator('#progress')).toBeHidden();
   await expect(page.locator('#notice')).toBeHidden();
   // Point readout: move over the centre of the view, where the node has points.
   const box = (await page.locator('#deck').boundingBox())!;
@@ -69,8 +71,14 @@ test('streams the fixture node, shows a readout and has no console errors', asyn
       await page.mouse.move(box.width / 2 + Math.random() * 20, box.height / 2 + Math.random() * 20);
       return page.locator('#readout').textContent();
     }, { timeout: 20_000 })
-    .toContain('Elevation');
-  await expect(page.locator('#readout')).toContainText('CO_Denver_2008 (2008)');
+    .toContain('Height');
+  await expect(page.locator('#readout')).toContainText('CO Denver, 2008');
+  await expect(page.locator('#readout')).toContainText('CO_Denver_2008');
+  // The readout is a tooltip next to the pointer, and it goes when the pointer leaves the map.
+  const tip = (await page.locator('#readout').boundingBox())!;
+  expect(tip.x).toBeGreaterThan(box.width / 2 - 40);
+  await page.locator('#panel').hover();
+  await expect(page.locator('#readout')).toBeHidden();
   expect(errors).toEqual([]);
 });
 
@@ -90,20 +98,36 @@ test('offers a retry when the project index does not load', async ({ page }) => 
   collectErrors(page);
   await mockWorld(page, { catalogFailures: 1 });
   await page.goto(`/?budget=1${DENVER}`);
-  await expect(page.locator('#notice')).toContainText('The project index did not load');
-  await page.locator('#notice-retry').click();
+  await expect(page.locator('#notice')).toContainText('The list of surveys did not load');
+  await expect(page.locator('#notice-action')).toHaveText('Try again');
+  await page.locator('#notice-action').click();
   const stats = await settled(page);
   expect(stats.pointsLoaded).toBeGreaterThan(0);
   await expect(page.locator('#notice')).toBeHidden();
 });
 
-test('explains an empty view and the overview zoom', async ({ page }) => {
+test('explains an empty view and the overview zoom, with a next step for each', async ({ page }) => {
   await mockWorld(page);
-  await page.goto('/#-100.00000,45.00000,12.00,0,0');
-  await expect(page.locator('#notice-text')).toHaveText('No 3DEP LiDAR in this view.');
+  await page.goto('/?budget=1#-100.00000,45.00000,12.00,0,0');
+  await expect(page.locator('#notice-text')).toHaveText('No laser scan survey covers this place.');
+  // The notice explains the state: no status line and no second message in the legend.
+  await expect(page.locator('#status-line')).toBeHidden();
+  await expect(page.locator('#legend')).not.toContainText('No points');
+  await page.locator('#notice-action').click();
+  // The nearest survey is the Denver fixture; its points stream there.
+  const stats = await settled(page);
+  expect(stats.pointsLoaded).toBe(27926);
+  await expect(page.locator('#notice')).toBeHidden();
+  // The jump is a history step: Back returns to the empty view.
+  await page.goBack();
+  await expect(page.locator('#notice-text')).toHaveText('No laser scan survey covers this place.');
   await page.evaluate(() => window.__lidar!.jumpTo({ longitude: -100, latitude: 40, zoom: 5, pitch: 0, bearing: 0 }));
-  await expect(page.locator('#notice')).toContainText('Zoom in to load points');
-  await expect(page.locator('#legend')).toContainText('year of acquisition');
+  await expect(page.locator('#notice')).toContainText('Zoom in to see the 3D points');
+  await expect(page.locator('#notice-action')).toHaveText('Zoom in to see points');
+  await expect(page.locator('#legend')).toContainText('Survey outlines: year of the survey');
+  await page.locator('#notice-action').click();
+  await expect(page.locator('#notice-text')).toHaveText('No laser scan survey covers this place.');
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe('#-100.00000,40.00000,12.00,45,0');
 });
 
 test('the classification legend lists only the classes in view', async ({ page }) => {
@@ -111,8 +135,61 @@ test('the classification legend lists only the classes in view', async ({ page }
   await page.goto(`/?budget=1${DENVER}`);
   await settled(page);
   await page.selectOption('#color-mode', 'classification');
-  await expect(page.locator('#legend')).toContainText('2 Ground');
+  await expect(page.locator('#legend')).toContainText('Ground');
   await expect(page.locator('#legend')).not.toContainText('Bridge deck');
+  // The setting goes to the URL, so that a shared link shows the same.
+  await expect.poll(() => new URL(page.url()).search).toBe('?budget=1&color=surface');
+});
+
+test('a shared link restores the view settings and follows the Back button', async ({ page }) => {
+  await mockWorld(page);
+  await page.goto(`/?budget=1&color=surface&shading=0&bareground=1${DENVER}`);
+  await expect(page.locator('#color-mode')).toHaveValue('classification');
+  await expect(page.locator('#shading')).not.toBeChecked();
+  await expect(page.locator('#ground-only')).toBeChecked();
+  await settled(page);
+  await expect(page.locator('#legend')).toContainText('Ground');
+  // A jump with a history step, then Back: the camera returns to the first view.
+  await page.evaluate(() => window.__lidar!.navigateTo({ longitude: -104.9, latitude: 39.7, zoom: 13, pitch: 0, bearing: 0 }, { push: true }));
+  await expect.poll(() => new URL(page.url()).hash).toBe('#-104.90000,39.70000,13.00,0,0');
+  await page.goBack();
+  await expect.poll(() => page.evaluate(() => location.hash)).toBe(DENVER);
+  await expect.poll(() => page.evaluate(() => window.__lidar!.stats.settled)).toBe(true);
+  expect(new URL(page.url()).search).toBe('?budget=1&color=surface&shading=0&bareground=1');
+});
+
+test('a click on a survey outline in the overview flies to the survey', async ({ page }) => {
+  await mockWorld(page);
+  // Zoom 7: the overview; the view centre is inside the fixture footprint.
+  await page.goto('/?budget=1#-104.85000,39.65000,7.00,0,0');
+  await expect(page.locator('#legend')).toContainText('Survey outlines');
+  const box = (await page.locator('#deck').boundingBox())!;
+  await expect
+    .poll(async () => {
+      await page.mouse.move(box.width / 2 + Math.random() * 4, box.height / 2);
+      return page.locator('#readout').textContent();
+    }, { timeout: 20_000 })
+    .toContain('CO Denver, 2008');
+  await expect(page.locator('#readout')).toContainText('Click to go there.');
+  await page.mouse.click(box.width / 2, box.height / 2);
+  // The whole survey fits at a streaming zoom: the camera frames it from above, and its points stream.
+  await expect.poll(() => page.evaluate(() => location.hash), { timeout: 20_000 }).toMatch(/^#-104\.\d+,39\.\d+,(9|1\d)\.\d\d,0,0$/);
+  const stats = await settled(page);
+  expect(stats.pointsLoaded).toBe(27926);
+  await page.goBack();
+  await expect(page.locator('#legend')).toContainText('Survey outlines');
+});
+
+test('folds the basemap credits and credits the point data', async ({ page }) => {
+  await mockWorld(page);
+  await page.goto(`/?budget=1${DENVER}`);
+  const attrib = page.locator('.maplibregl-ctrl-attrib');
+  await expect(attrib.locator('a[href="https://www.usgs.gov/3d-elevation-program"]')).toHaveText('LiDAR: USGS 3DEP');
+  await expect(attrib).toHaveClass(/maplibregl-compact/);
+  await expect(attrib).not.toHaveClass(/maplibregl-compact-show/);
+  // The (i) button sits above the deck.gl canvas, so that a click reaches it.
+  await attrib.locator('summary').click();
+  await expect(attrib).toHaveClass(/maplibregl-compact-show/);
 });
 
 test('fits a phone screen: the panel folds and the page does not scroll sideways', async ({ page }) => {

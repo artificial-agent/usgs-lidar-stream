@@ -5,12 +5,14 @@
  */
 import { WebMercatorViewport, type Layer, type MapViewState, type PickingInfo } from '@deck.gl/core';
 import { parseCatalog, type Catalog, type ProjectEntry } from './catalog/catalog';
-import { buildMagmaLut, buildViridisLut } from './color/colormap';
-import { ASPRS_CLASSES, buildClassificationLut, classKeepLut } from './color/modes';
+import { nearestSurvey } from './catalog/nearest';
+import { buildElevationLut, buildMagmaLut, buildYearLut } from './color/colormap';
+import { buildClassificationLut, classInfo, classKeepLut, classSchemeOf, isLegacyScheme, type ClassInfo, type ClassScheme } from './color/modes';
 import { BASEMAP_STYLE, CATALOG_PATH, DEFAULT_VIEW, TIMING, workerCount } from './config';
 import { DEFAULT_ENGINE_OPTIONS, StreamEngine, type LoadedNode } from './engine/engine';
 import { placeZoom, usesCentre, type Place } from './geocode/geocode';
 import { EARTH_RADIUS, lngLatToMercator, mercatorToLngLat } from './geo/mercator';
+import { pointInPolygon } from './geo/polygon';
 import { adaptivePointSize } from './lod/pointSize';
 import { fetchJson, isTransient } from './net/http';
 import { backoffMs } from './net/retry';
@@ -21,16 +23,16 @@ import { FootprintLayers, type FootprintFeature } from './render/footprints';
 import { NodeRenderCache, type NodeStyle } from './render/nodeData';
 import { NODE_LAYER_PREFIX, nodeLayer, type NodeRenderData } from './render/pointLayer';
 import { SceneReference } from './render/sceneRef';
-import { createMapDeckView } from './render/view';
+import { createMapDeckView, supportsWebGL2 } from './render/view';
 import { bindControls, DEFAULT_SETTINGS, type Settings } from './ui/controls';
 import { byId, el } from './ui/dom';
-import { formatHud, formatStatus } from './ui/hud';
-import { legendKey, renderCostLegend, renderLegend, type LegendInput } from './ui/legend';
+import { formatHud, statusAnnouncement, viewStatus, type StatusState } from './ui/hud';
+import { legendKey, renderCostLegend, renderLegend, type LegendInput, type RgbCoverage } from './ui/legend';
 import { bindMapControls } from './ui/mapControls';
-import { viewNotice, type CatalogState } from './ui/notice';
-import { formatPointInfo, formatProjectInfo } from './ui/readout';
+import { NOTICE_ACTION_LABEL, viewNotice, type CatalogState, type Notice, type NoticeAction } from './ui/notice';
+import { formatPointInfo, formatProjectInfo, tooltipPosition, type ReadoutLine } from './ui/readout';
 import { bindSearch } from './ui/search';
-import { formatHash, hasDebug, parseBudget, parseHash } from './ui/url';
+import { formatHash, formatSearch, hasDebug, parseBudget, parseHash, parseUrlSettings } from './ui/url';
 import { isRecord } from './util/guards';
 import { DecodePool } from './worker/pool';
 
@@ -53,28 +55,49 @@ export interface AppStats {
 declare global {
   interface Window {
     /** Diagnostics; present in development and with `?debug`. */
-    __lidar?: { stats: AppStats; jumpTo(vs: MapViewState): void; loadSampleOverlays(): Promise<void> };
+    __lidar?: { stats: AppStats; jumpTo(vs: MapViewState): void; navigateTo(vs: MapViewState, o?: NavigateOptions): void; loadSampleOverlays(): Promise<void> };
   }
 }
 
 const debug = hasDebug(location.search);
-const settings: Settings = { ...DEFAULT_SETTINGS, budget: parseBudget(location.search) ?? DEFAULT_SETTINGS.budget };
+// The view settings of a shared link (?color=surface&shading=0...) apply before bindControls shows them.
+const settings: Settings = { ...DEFAULT_SETTINGS, ...parseUrlSettings(location.search), budget: parseBudget(location.search) ?? DEFAULT_SETTINGS.budget };
 const minZoom = DEFAULT_ENGINE_OPTIONS.minZoom;
+/** Zoom of a "zoom in" or "go to a survey" jump: close enough for detail, wide enough for context. */
+const EXPLORE_ZOOM = 12;
+/** Length of a camera flight. */
+const FLY_MS = 1200;
 
 const dom = {
   deck: byId('deck', HTMLCanvasElement),
   statusLine: byId('status-line', HTMLDivElement),
+  statusLive: byId('status-live', HTMLDivElement),
+  progress: byId('progress', HTMLDivElement),
   hud: byId('hud', HTMLDivElement),
   readout: byId('readout', HTMLDivElement),
   notice: byId('notice', HTMLDivElement),
   noticeText: byId('notice-text', HTMLSpanElement),
-  noticeRetry: byId('notice-retry', HTMLButtonElement),
+  noticeAction: byId('notice-action', HTMLButtonElement),
   legend: byId('legend', HTMLDivElement),
   costLegend: byId('cost-legend', HTMLDivElement),
   overlayInfo: byId('overlay-info', HTMLDivElement),
   status: byId('status', HTMLDivElement),
 };
 dom.hud.hidden = !debug;
+
+// Without WebGL 2 nothing can draw: say so on the whole page, and start nothing.
+if (!supportsWebGL2()) {
+  const box = el('div', 'fatal');
+  box.setAttribute('role', 'alert');
+  box.append(
+    el('h2', '', 'The map cannot start'),
+    el('p', '', 'This viewer needs WebGL 2, which is off or not supported in this browser. Turn on hardware acceleration or try another browser.'),
+  );
+  document.body.append(box);
+  dom.statusLine.hidden = true;
+  // Everything below needs WebGL 2. A top-level await that never settles stops this module without an error.
+  await new Promise<never>(() => {});
+}
 
 /** Errors outside the engine (basemap, catalog); the engine keeps its own list. */
 const appErrors: string[] = [];
@@ -108,8 +131,9 @@ const overlays = new OverlayController();
 const renderCache = new NodeRenderCache();
 /** Point layers of the last frame; reused while their inputs stay the same. */
 const layerCache = new Map<string, { layer: Layer; data: NodeRenderData; key: string }>();
-const elevationLut = buildViridisLut();
-const classLut = buildClassificationLut();
+const elevationLut = buildElevationLut();
+const yearLut = buildYearLut();
+const classLuts: Readonly<Record<ClassScheme, Uint8Array>> = { 'usgs-2012': buildClassificationLut('usgs-2012'), 'usgs-2014': buildClassificationLut('usgs-2014'), asprs: buildClassificationLut('asprs') };
 const costLut = buildMagmaLut();
 
 const view = createMapDeckView({
@@ -118,6 +142,7 @@ const view = createMapDeckView({
   style: BASEMAP_STYLE,
   initialViewState: viewState,
   onHover,
+  onClick,
   onBasemapError: (m) => addError(m),
 });
 
@@ -133,9 +158,12 @@ function viewport(): WebMercatorViewport {
   return new WebMercatorViewport({ ...viewState, width: dom.deck.clientWidth || 1, height: dom.deck.clientHeight || 1 });
 }
 
+/** Zoom of the last view the engine got; its stats describe that view. */
+let engineZoom = -1;
 function pushView(): void {
   if (!engine) return;
   const vp = viewport();
+  engineZoom = viewState.zoom;
   engine.setView({ camera: cameraFromViewport(vp, scene.zShift), bbox: viewBboxMercator(vp), zoom: viewState.zoom });
 }
 
@@ -147,17 +175,116 @@ const updateMapControls = bindMapControls(
 
 let viewTimer: ReturnType<typeof setTimeout> | null = null;
 let hashTimer: ReturnType<typeof setTimeout> | null = null;
-view.onViewChange((vs) => {
+/** True during a camera flight. */
+let flying = false;
+view.onViewChange((vs, inFlight) => {
   viewState = vs;
-  // Throttle (not debounce), so that streaming follows a long pan.
-  viewTimer ??= setTimeout(() => {
-    viewTimer = null;
-    pushView();
-  }, TIMING.viewThrottleMs);
+  const landed = flying && !inFlight;
+  flying = inFlight;
+  // The data under the pointer is no longer where the readout says.
+  showReadout(null);
+  // Throttle (not debounce), so that streaming follows a long pan. A flight
+  // streams only at its end, at once: the views on the way are gone in a moment.
+  if (landed) pushView();
+  else if (!flying) {
+    viewTimer ??= setTimeout(() => {
+      viewTimer = null;
+      pushView();
+    }, TIMING.viewThrottleMs);
+  }
   if (hashTimer) clearTimeout(hashTimer);
-  hashTimer = setTimeout(() => history.replaceState(null, '', `${location.search}${formatHash(viewState)}`), TIMING.hashDebounceMs);
+  hashTimer = setTimeout(writeHash, TIMING.hashDebounceMs);
   scheduleRender();
 });
+
+// --- Navigation and URL ------------------------------------------------------
+
+function writeHash(): void {
+  hashTimer = null;
+  history.replaceState(null, '', `${location.search}${formatHash(viewState)}`);
+}
+
+export interface NavigateOptions {
+  /** True: a new history entry, so that Back returns to the view before the jump. */
+  readonly push?: boolean;
+  /** True: a short flight (an instant jump when the user prefers reduced motion). */
+  readonly animate?: boolean;
+}
+
+/**
+ * Moves the camera on behalf of the user: search results, survey clicks,
+ * notice buttons, the Back button. The one entry point for deliberate jumps.
+ */
+export function navigateTo(vs: MapViewState, o: NavigateOptions = {}): void {
+  showReadout(null);
+  if (o.push) {
+    // The current entry keeps the view the user leaves.
+    if (hashTimer) clearTimeout(hashTimer);
+    writeHash();
+    history.pushState(null, '', `${location.search}${formatHash(vs)}`);
+  }
+  if (o.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) view.flyTo(vs, FLY_MS);
+  else view.jumpTo(vs);
+}
+
+// Back, Forward, or an edit of the hash in the address bar: go to the view in the URL.
+// Both events can come for one navigation; the second one finds nothing to do.
+let urlHandled = { hash: '', at: -Infinity };
+function onUrlChange(): void {
+  const vs = parseHash(location.hash);
+  if (!vs || (location.hash === urlHandled.hash && performance.now() - urlHandled.at < 500)) return;
+  urlHandled = { hash: location.hash, at: performance.now() };
+  navigateTo(vs, { animate: true });
+}
+window.addEventListener('popstate', onUrlChange);
+window.addEventListener('hashchange', onUrlChange);
+
+/** Keeps the view settings in the query string (replaceState: a setting is not a history step). */
+let lastSettingsSearch = '';
+function writeSettings(): void {
+  const search = formatSearch(location.search, settings, DEFAULT_SETTINGS);
+  if (search === lastSettingsSearch && search === location.search) return;
+  lastSettingsSearch = search;
+  if (search !== location.search) history.replaceState(null, '', `${location.pathname}${search}${location.hash}`);
+}
+
+/** A view of a survey: its whole footprint when that fits at a streaming zoom, else a close view at `at` (lng/lat). */
+function surveyView(p: ProjectEntry, at: readonly [number, number]): MapViewState {
+  const [w, s] = mercatorToLngLat(p.bbox[0], p.bbox[1]);
+  const [e, n] = mercatorToLngLat(p.bbox[2], p.bbox[3]);
+  const fit = new WebMercatorViewport({ width: dom.deck.clientWidth || 1, height: dom.deck.clientHeight || 1 }).fitBounds([[w, s], [e, n]], { padding: 40 });
+  if (fit.zoom >= minZoom) return { longitude: fit.longitude, latitude: fit.latitude, zoom: Math.min(16, fit.zoom), pitch: 0, bearing: 0 };
+  return { longitude: at[0], latitude: at[1], zoom: EXPLORE_ZOOM, pitch: 45, bearing: 0 };
+}
+
+/** The view of the survey nearest to the view centre, a little inside its edge; null without surveys. */
+function nearestSurveyView(): MapViewState | null {
+  const [cx, cy] = lngLatToMercator(viewState.longitude, viewState.latitude);
+  const near = nearestSurvey(catalog, cx, cy);
+  if (!near) return null;
+  // Go on past the nearest edge point by a quarter of the target view width, if that is still inside.
+  const inset = 0.25 * (dom.deck.clientWidth || 1) * ((2 * Math.PI * EARTH_RADIUS) / (512 * 2 ** EXPLORE_ZOOM));
+  const d = near.distance || 1;
+  const ix = near.x + ((near.x - cx) / d) * inset;
+  const iy = near.y + ((near.y - cy) / d) * inset;
+  const inside = near.survey.polygons.some((poly) => pointInPolygon(poly, ix, iy));
+  return surveyView(near.survey, mercatorToLngLat(inside ? ix : near.x, inside ? iy : near.y));
+}
+
+function runNoticeAction(a: NoticeAction): void {
+  switch (a) {
+    case 'retry':
+      void loadCatalog();
+      return;
+    case 'zoom-in':
+      navigateTo({ ...viewState, zoom: Math.max(EXPLORE_ZOOM, viewState.zoom), pitch: 45 }, { push: true, animate: true });
+      return;
+    case 'nearest': {
+      const vs = nearestSurveyView();
+      if (vs) navigateTo(vs, { push: true, animate: true });
+    }
+  }
+}
 
 let renderQueued = false;
 function scheduleRender(): void {
@@ -177,9 +304,15 @@ function nodeStyle(): NodeStyle {
     keepLegacy: classKeepLut(settings.groundOnly, settings.hideNoise, true),
     hideWithheld: settings.hideNoise,
     keepKey: `${settings.groundOnly}${settings.hideNoise}`,
-    classLut,
+    classLuts,
+    schemeOf,
     elevationLut,
   };
+}
+
+/** The class scheme of a survey, by its year (see classSchemeOf). */
+function schemeOf(projectId: number): ClassScheme {
+  return classSchemeOf(projectById.get(projectId)?.year ?? null);
 }
 
 /** EPSG:3857 metres per screen pixel at the current zoom (not ground metres: the colour range works in EPSG:3857). */
@@ -228,31 +361,81 @@ function render(): void {
   view.setLayers([...fp, ...pointLayers, ...overlays.layers(scene.zShift, settings.costmapOpacity)]);
   updateMapControls(viewState);
   updateNotice();
+  const s = engine?.stats;
+  dom.progress.hidden = !(viewState.zoom >= minZoom && s && s.inFlight + s.hierarchyInFlight + s.projectsLoading > 0);
+  writeSettings();
 }
 
 // --- Legend, notice, status -------------------------------------------------
 
+/** The classes in the shown points (after the class filter), with the names of each survey's class scheme. */
+function shownClasses(nodes: readonly LoadedNode[]): ClassInfo[] {
+  const style = nodeStyle();
+  const flags = new Map<ClassScheme, Uint8Array>();
+  for (const n of nodes) {
+    const scheme = schemeOf(n.projectId);
+    const keep = isLegacyScheme(scheme) ? style.keepLegacy : style.keep;
+    const c = renderCache.classesOf(n);
+    let f = flags.get(scheme);
+    if (!f) flags.set(scheme, (f = new Uint8Array(256)));
+    for (let k = 0; k < 256; k++) if (c[k] && keep[k]) f[k] = 1;
+  }
+  // In code order; one row per distinct name of a code.
+  const out: ClassInfo[] = [];
+  for (let k = 0; k < 256; k++) {
+    const names = new Set<string>();
+    for (const [scheme, f] of flags) {
+      if (!f[k]) continue;
+      const info = classInfo(k, scheme);
+      if (!names.has(info.name)) out.push(info);
+      names.add(info.name);
+    }
+  }
+  return out;
+}
+
+/** How many shown surveys have photo colours; null while no point shows. */
+function rgbCoverage(nodes: readonly LoadedNode[]): RgbCoverage | null {
+  if (nodes.length === 0) return null;
+  const withRgb = nodes.filter((n) => n.hasRgb).length;
+  return withRgb === nodes.length ? 'all' : withRgb > 0 ? 'some' : 'none';
+}
+
+/**
+ * "Photo color" is of no use where no survey in view has photo colours: the
+ * option goes grey with a tooltip. A selected option stays selected (the
+ * points then show height, and the legend says so).
+ */
+const rgbOption = document.querySelector<HTMLOptionElement>('#color-mode option[value="rgb"]');
+/** The tooltip of the option before the first change (the panel sets it), or null before that. */
+let rgbTitle: string | null = null;
+let lastRgb: RgbCoverage = 'all';
+function updateRgbOption(overview: boolean, coverage: RgbCoverage | null): void {
+  if (coverage) lastRgb = coverage;
+  if (!rgbOption) return;
+  const off = overview || lastRgb === 'none';
+  if (off === rgbOption.disabled) return;
+  rgbTitle ??= rgbOption.title;
+  rgbOption.disabled = off;
+  rgbOption.title = off ? 'No survey in view has photo colors' : rgbTitle;
+}
+
 let lastLegendKey = '';
 function updateLegend(): void {
   const nodes = engine?.renderedNodes ?? [];
-  let classes: Uint8Array | null = null;
-  if (settings.colorMode === 'classification') {
-    const style = nodeStyle();
-    classes = new Uint8Array(256);
-    for (const n of nodes) {
-      const keep = n.points.legacyClasses ? style.keepLegacy : style.keep;
-      const c = renderCache.classesOf(n);
-      for (let k = 0; k < 256; k++) if (c[k] && keep[k]) classes[k] = 1;
-    }
-  }
+  const overview = viewState.zoom < minZoom;
+  const coverage = rgbCoverage(nodes);
+  updateRgbOption(overview, coverage);
   const input: LegendInput = {
     mode: settings.colorMode,
-    overview: viewState.zoom < minZoom,
+    overview,
     footprints: settings.footprints,
     zRange: scene.zRange,
     projects: (engine?.stats.activeProjects ?? []).map((n) => byName.get(n)).filter((p): p is ProjectEntry => p !== undefined),
-    classes,
+    classes: settings.colorMode === 'classification' ? shownClasses(nodes) : null,
+    rgb: coverage ?? lastRgb,
     elevationLut,
+    yearLut,
   };
   const key = legendKey(input);
   if (key === lastLegendKey) return;
@@ -260,10 +443,14 @@ function updateLegend(): void {
   renderLegend(dom.legend, input);
 }
 
+let notice: Notice | null = null;
 let lastNotice = '';
 function updateNotice(): void {
+  // In a flight, or before the engine has seen the streaming zoom, its stats
+  // describe another view: keep the last notice.
+  if (catalogState.status === 'ready' && (flying || (viewState.zoom >= minZoom && engineZoom < minZoom))) return;
   const s = engine?.stats;
-  const n = viewNotice({
+  notice = viewNotice({
     catalog: catalogState,
     zoom: viewState.zoom,
     minZoom,
@@ -271,15 +458,43 @@ function updateNotice(): void {
     pointsRendered: s?.pointsRendered ?? 0,
     retryPending: s?.retryPending ?? 0,
     inFlight: s?.inFlight ?? 0,
+    footprints: settings.footprints,
   });
-  const key = n ? `${n.text}|${n.retry}` : '';
+  const n = notice;
+  const key = n ? `${n.text}|${n.action}|${n.detail}` : '';
   if (key === lastNotice) return;
   lastNotice = key;
   dom.notice.hidden = n === null;
   dom.noticeText.textContent = n?.text ?? '';
-  dom.noticeRetry.hidden = !n?.retry;
+  dom.notice.title = n?.detail ?? '';
+  dom.noticeAction.hidden = !n?.action;
+  dom.noticeAction.textContent = n?.action ? NOTICE_ACTION_LABEL[n.action] : '';
+  updateStatus();
 }
-dom.noticeRetry.onclick = () => void loadCatalog();
+dom.noticeAction.onclick = () => {
+  if (notice?.action) runNoticeAction(notice.action);
+};
+
+/** The status line; a state change also goes to the screen-reader live region. */
+let lastStatusState: StatusState = 'hidden';
+function updateStatus(): void {
+  const s = engine?.stats;
+  const nodes = engine?.renderedNodes ?? [];
+  const st = viewStatus({
+    pointsRendered: s?.pointsRendered ?? 0,
+    surveys: new Set(nodes.map((n) => n.projectId)).size,
+    loading: s ? s.inFlight + s.hierarchyInFlight + s.projectsLoading : 0,
+    retryPending: s?.retryPending ?? 0,
+    noticeShown: notice !== null || !engine,
+  });
+  dom.statusLine.hidden = st.text === '';
+  dom.statusLine.textContent = st.text;
+  if (st.state !== lastStatusState) {
+    lastStatusState = st.state;
+    const say = statusAnnouncement(st);
+    if (say) dom.statusLive.textContent = say;
+  }
+}
 
 function onEngineChange(): void {
   const s = engine!.stats;
@@ -308,13 +523,7 @@ function tick(now: number): void {
     stats.zShift = scene.zShift;
     stats.zRange = scene.zRange;
     stats.errors = [...appErrors, ...(s?.errors ?? [])];
-    dom.statusLine.textContent = formatStatus({
-      pointsRendered: s?.pointsRendered ?? 0,
-      projects: s?.activeProjects.length ?? 0,
-      inFlight: (s?.inFlight ?? 0) + (s?.hierarchyInFlight ?? 0),
-      retryPending: s?.retryPending ?? 0,
-      streaming: viewState.zoom >= minZoom && catalogState.status === 'ready',
-    });
+    updateStatus();
     if (debug) dom.hud.textContent = hudText();
     updateLegend();
   }
@@ -357,43 +566,67 @@ function hudText(): string {
 
 // --- Point readout ----------------------------------------------------------
 
-function showReadout(lines: readonly string[] | null): void {
+/** Shows the readout as a tooltip next to the pointer at (x, y), canvas pixels; null hides it. */
+function showReadout(lines: readonly ReadoutLine[] | null, x = 0, y = 0): void {
   dom.readout.hidden = lines === null;
-  if (lines) dom.readout.replaceChildren(...lines.map((l) => el('div', '', l)));
+  if (!lines) return;
+  dom.readout.replaceChildren(...lines.map((l) => el('div', l.kind ?? '', l.text)));
+  const box = dom.deck.getBoundingClientRect();
+  const [left, top] = tooltipPosition(box.left + x, box.top + y, dom.readout.offsetWidth, dom.readout.offsetHeight, window.innerWidth, window.innerHeight);
+  dom.readout.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
 }
+// A lifted finger also "leaves": only a mouse or a pen that leaves the map hides the readout.
+dom.deck.addEventListener('pointerleave', (e) => {
+  if (e.pointerType !== 'touch') showReadout(null);
+});
 
-function onHover(info: PickingInfo): void {
+/** The readout of the point or the survey outline in a picking result, or null. */
+function readoutOf(info: PickingInfo, hint: string | null): ReadoutLine[] | null {
   const id = info.layer?.id ?? '';
   if (id.startsWith(NODE_LAYER_PREFIX) && info.index >= 0) {
     const gkey = id.slice(NODE_LAYER_PREFIX.length);
     const n = renderedByKey.get(gkey);
     const r = renderCache.peek(gkey);
-    if (n && r) {
-      const i = r.sourceIndex ? r.sourceIndex[info.index]! : info.index;
-      const p = n.points.positions;
-      const [lng, lat] = mercatorToLngLat(n.originX + p[i * 3]! / n.groundScale, n.originY + p[i * 3 + 1]! / n.groundScale);
-      const code = n.points.classification[i]!;
-      const project = projectById.get(n.projectId);
-      showReadout(
-        formatPointInfo({
-          lng,
-          lat,
-          z: p[i * 3 + 2]!,
-          classCode: code,
-          className: ASPRS_CLASSES.find((c) => c.code === code)?.name ?? 'Reserved or user-defined',
-          project: project?.name ?? String(n.projectId),
-          year: project?.year ?? null,
-        }),
-      );
-      return;
-    }
+    if (!n || !r) return null;
+    const i = r.sourceIndex ? r.sourceIndex[info.index]! : info.index;
+    const p = n.points.positions;
+    const [lng, lat] = mercatorToLngLat(n.originX + p[i * 3]! / n.groundScale, n.originY + p[i * 3 + 1]! / n.groundScale);
+    const project = projectById.get(n.projectId);
+    return formatPointInfo({
+      lng,
+      lat,
+      z: p[i * 3 + 2]!,
+      className: classInfo(n.points.classification[i]!, schemeOf(n.projectId)).name,
+      survey: project?.name ?? String(n.projectId),
+      year: project?.year ?? null,
+    });
   }
   const f = info.object as Partial<FootprintFeature> | undefined;
-  if (id === 'footprints' && f?.properties?.name) {
-    showReadout(formatProjectInfo(f.properties.name, f.properties.year ?? null, f.properties.count ?? 0));
+  if (id === 'footprints' && f?.properties?.name) return formatProjectInfo(f.properties.name, f.properties.year ?? null, f.properties.count ?? 0, hint);
+  return null;
+}
+
+function onHover(info: PickingInfo, touch: boolean): void {
+  // A touch screen has no hover; a tap shows the readout (onClick).
+  if (touch) return;
+  const outline = info.layer?.id === 'footprints' && info.object !== undefined;
+  view.setHoverClickable(outline);
+  showReadout(readoutOf(info, 'Click to go there.'), info.x, info.y);
+}
+
+/**
+ * A click or tap on a survey outline (overview) flies to that survey. A tap
+ * on a point shows its readout: a touch screen has no hover.
+ */
+function onClick(info: PickingInfo | null, x: number, y: number): void {
+  const f = info?.object as Partial<FootprintFeature> | undefined;
+  const p = info?.layer?.id === 'footprints' && f?.properties?.name ? byName.get(f.properties.name) : undefined;
+  if (p) {
+    const at = info?.coordinate ? ([info.coordinate[0]!, info.coordinate[1]!] as const) : mercatorToLngLat((p.bbox[0] + p.bbox[2]) / 2, (p.bbox[1] + p.bbox[3]) / 2);
+    navigateTo(surveyView(p, at), { push: true, animate: true });
     return;
   }
-  showReadout(null);
+  showReadout(info ? readoutOf(info, null) : null, x, y);
 }
 
 // --- Overlays ---------------------------------------------------------------
@@ -457,7 +690,7 @@ function goToPlace(p: Place): void {
   }
   const zoom = placeZoom(p, fit);
   // Tilt only where points stream; a state-wide view shows the footprints from above.
-  view.jumpTo({ longitude, latitude, zoom, pitch: zoom >= minZoom ? 45 : 0, bearing: 0 });
+  navigateTo({ longitude, latitude, zoom, pitch: zoom >= minZoom ? 45 : 0, bearing: 0 }, { push: true, animate: true });
 }
 
 bindSearch({ form: byId('search', HTMLFormElement), input: byId('search-input', HTMLInputElement), results: byId('search-results', HTMLDivElement) }, goToPlace);
@@ -476,8 +709,7 @@ bindControls(settings, {
   },
 });
 
-if (import.meta.env.DEV || debug) window.__lidar = { stats, jumpTo: (vs) => view.jumpTo(vs), loadSampleOverlays };
-
+if (import.meta.env.DEV || debug) window.__lidar = { stats, jumpTo: (vs) => view.jumpTo(vs), navigateTo, loadSampleOverlays };
 // --- Start ------------------------------------------------------------------
 
 let catalogAttempts = 0;
@@ -501,7 +733,7 @@ async function loadCatalog(): Promise<void> {
       const p = byName.get(String(f.properties.name));
       return p ? [{ ...f, properties: { ...f.properties, year: p.year } }] : [];
     });
-    footprints = new FootprintLayers(catalog, display, elevationLut);
+    footprints = new FootprintLayers(catalog, display, yearLut);
     catalogState = { status: 'ready' };
     engine = new StreamEngine(
       catalog,

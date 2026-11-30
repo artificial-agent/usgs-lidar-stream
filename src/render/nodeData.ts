@@ -1,4 +1,4 @@
-import { classesPresent, classFilterIndices, colorize, gather, intensityRange, PROJECT_PALETTE, type ColorMode } from '../color/modes';
+import { classesPresent, classFilterIndices, colorize, gather, intensityStretch, isLegacyScheme, PROJECT_PALETTE, type ClassScheme, type ColorMode, type IntensityStretch } from '../color/modes';
 import type { ColorLut } from '../color/colormap';
 import { applyShade } from '../color/shade';
 import type { Coverage, LoadedNode } from '../engine/engine';
@@ -10,13 +10,16 @@ export interface NodeStyle {
   readonly shading: boolean;
   /** 256-entry class filter: 1 = show. */
   readonly keep: Uint8Array;
-  /** The same filter for LAS 1.0-1.3 nodes (class 11 = withheld). */
+  /** The same filter for the older USGS class schemes (see isLegacyScheme). */
   readonly keepLegacy: Uint8Array;
   /** True: points with the LAS withheld flag hide too. */
   readonly hideWithheld: boolean;
   /** Changes when `keep` changes. */
   readonly keepKey: string;
-  readonly classLut: ColorLut;
+  /** Class colour table per class scheme. */
+  readonly classLuts: Readonly<Record<ClassScheme, ColorLut>>;
+  /** The class scheme of a survey (see classSchemeOf); constant per survey. */
+  readonly schemeOf: (projectId: number) => ClassScheme;
   /** Used on the CPU only for a mode that cannot use the GPU path. */
   readonly elevationLut: ColorLut;
 }
@@ -53,7 +56,8 @@ export function shadeGrey(shade: Uint8Array, shading: boolean): Uint8Array {
  * Render data for one node. Pure: colours from the style, then the points
  * under newer data and the filtered classes leave.
  */
-export function buildNodeRender(n: LoadedNode, cov: Coverage | null, style: NodeStyle, intensity: readonly [number, number]): NodeRender {
+export function buildNodeRender(n: LoadedNode, cov: Coverage | null, style: NodeStyle, intensity: IntensityStretch): NodeRender {
+  const scheme = style.schemeOf(n.projectId);
   const p = n.points;
   const gpuElevation = usesGpuElevation(style.mode, n.hasRgb);
   let colors: Uint8Array;
@@ -63,15 +67,15 @@ export function buildNodeRender(n: LoadedNode, cov: Coverage | null, style: Node
     const base = colorize(p, {
       mode: style.mode,
       zRange: [p.zMin, p.zMax],
-      intensityRange: intensity,
+      intensity,
       elevationLut: style.elevationLut,
-      classLut: style.classLut,
+      classLut: style.classLuts[scheme],
       projectColor: PROJECT_PALETTE[n.projectId % PROJECT_PALETTE.length]!,
     });
     colors = style.shading ? applyShade(base, p.shade, 3) : base;
   }
   const uncovered = cov ? uncoveredIndices(p.positions, n.originX, n.originY, n.groundScale, cov.bbox, cov.res, cov.mask) : null;
-  const keep = p.legacyClasses ? style.keepLegacy : style.keep;
+  const keep = isLegacyScheme(scheme) ? style.keepLegacy : style.keep;
   const idx = intersectIndices(uncovered, classFilterIndices(p.classification, keep, style.hideWithheld ? p.withheld : null));
   const positions = idx ? gather(p.positions, 3, idx, (k) => new Float32Array(k)) : p.positions;
   const cols = idx ? gather(colors, 3, idx, (k) => new Uint8Array(k)) : colors;
@@ -86,11 +90,11 @@ export function buildNodeRender(n: LoadedNode, cov: Coverage | null, style: Node
 export class NodeRenderCache {
   private readonly entries = new Map<string, { sig: string; render: NodeRender }>();
   private readonly classes = new Map<string, Uint8Array>();
-  private readonly intensity = new Map<number, [number, number]>();
+  private readonly intensity = new Map<number, IntensityStretch>();
 
   get(n: LoadedNode, cov: Coverage | null, style: NodeStyle): NodeRender {
     const ir = this.intensityOf(n);
-    const sig = `${style.mode}|${style.shading}|${style.keepKey}|${style.mode === 'intensity' ? ir.join() : ''}|${cov?.maskHash ?? ''}`;
+    const sig = `${style.mode}|${style.shading}|${style.keepKey}|${style.mode === 'intensity' ? `${ir.lo},${ir.hi},${ir.gamma}` : ''}|${cov?.maskHash ?? ''}`;
     const hit = this.entries.get(n.gkey);
     if (hit && hit.sig === sig) return hit.render;
     const render = buildNodeRender(n, cov, style, ir);
@@ -133,12 +137,12 @@ export class NodeRenderCache {
     return b;
   }
 
-  /** 2-98 % intensity range of the first large node of each project. */
-  private intensityOf(n: LoadedNode): [number, number] {
+  /** Intensity contrast (see intensityStretch) from the first large node of each project. */
+  private intensityOf(n: LoadedNode): IntensityStretch {
     const hit = this.intensity.get(n.projectId);
     if (hit) return hit;
-    if (n.points.count < 1000) return [0, 65535];
-    const r = intensityRange(n.points.intensity, 0.02, 0.98);
+    if (n.points.count < 1000) return { lo: 0, hi: 65535, gamma: 1 };
+    const r = intensityStretch(n.points.intensity, n.points.classification);
     this.intensity.set(n.projectId, r);
     return r;
   }
