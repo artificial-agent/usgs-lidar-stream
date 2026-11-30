@@ -105,21 +105,22 @@ describe('view notice', () => {
 });
 
 describe('readout', () => {
-  it('formats a point in plain words, with the raw survey id last', () => {
+  it('formats a point in plain words: height above sea level first, no raw survey id', () => {
     expect(formatLatLng(-104.99, 39.74)).toBe('39.74000 N, 104.99000 W');
     expect(formatPointInfo({ lng: -105, lat: 39, z: 1609.3, className: 'Building', survey: 'CO_Denver_2008', year: 2008 })).toEqual([
-      { text: 'Building', kind: 'title' },
-      { text: 'Height 1,609.3 m (5,280 ft)' },
+      { text: 'Height above sea level: 1,609.3 m (5,280 ft)', kind: 'title' },
+      { text: 'Building' },
       { text: 'CO Denver, 2008' },
       { text: '39.00000 N, 105.00000 W', kind: 'muted' },
-      { text: 'CO_Denver_2008', kind: 'muted' },
     ]);
+    // Just below sea level: no minus sign on a rounded zero.
+    expect(formatPointInfo({ lng: 0, lat: 0, z: -0.04, className: 'Water', survey: 'X', year: null })[0]!.text).toBe('Height above sea level: 0.0 m (0 ft)');
   });
-  it('formats a survey with its point count in words', () => {
+  it('formats a survey with its point count in words, without the raw survey id', () => {
     const lines = formatProjectInfo('USGS_LPC_CO_SoPlatteRiver_Lot5_2013_LAS_2015', 2013, 33_711_288_742, 'Click to go there.');
-    expect(lines.map((l) => l.text)).toEqual(['CO South Platte River Lot 5, 2013', 'Surveyed in 2013', '33.7 billion points', 'USGS_LPC_CO_SoPlatteRiver_Lot5_2013_LAS_2015', 'Click to go there.']);
+    expect(lines.map((l) => l.text)).toEqual(['CO South Platte River Lot 5, 2013', 'Surveyed in 2013', '33.7 billion points', 'Click to go there.']);
     expect(formatProjectInfo('CO_X_2010', 2010, 829_412, null)[2]!.text).toBe('829,000 points');
-    expect(formatProjectInfo('CO_X', null, 0, null).map((l) => l.text)).toEqual(['CO X', 'Survey year not known', 'Point count not known', 'CO_X']);
+    expect(formatProjectInfo('CO_X', null, 0, null).map((l) => l.text)).toEqual(['CO X', 'Survey year not known', 'Point count not known']);
   });
   it('places the tooltip next to the pointer and flips it at the screen edges', () => {
     expect(tooltipPosition(100, 100, 200, 80, 1280, 800)).toEqual([114, 114]);

@@ -15,7 +15,7 @@ export interface PointInfo {
   readonly z: number;
   /** Plain name of the surface type (the class). */
   readonly className: string;
-  /** Survey id, as in the index. */
+  /** Survey id, as in the index (the readout shows its readable name only). */
   readonly survey: string;
   readonly year: number | null;
 }
@@ -24,25 +24,30 @@ export function formatLatLng(lng: number, lat: number): string {
   return `${Math.abs(lat).toFixed(5)} ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(5)} ${lng >= 0 ? 'E' : 'W'}`;
 }
 
-const one = (v: number): string => v.toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+// `|| 0` turns -0 into 0, so a value just below zero reads `0.0 m`, not `-0.0 m`.
+const one = (v: number): string => (Math.round(v * 10) / 10 || 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const feet = (m: number): string => (Math.round(m * 3.28084) || 0).toLocaleString('en-US');
 
+/**
+ * The readout of a point: the height above sea level first (a plain "Height"
+ * reads as the height of a building), then the surface type, the survey and
+ * the position. The raw survey id does not show.
+ */
 export function formatPointInfo(p: PointInfo): ReadoutLine[] {
   return [
-    { text: p.className, kind: 'title' },
-    { text: `Height ${one(p.z)} m (${Math.round(p.z * 3.28084).toLocaleString('en-US')} ft)` },
+    { text: `Height above sea level: ${one(p.z)} m (${feet(p.z)} ft)`, kind: 'title' },
+    { text: p.className },
     { text: displayName(p.survey, p.year) },
     { text: formatLatLng(p.lng, p.lat), kind: 'muted' },
-    { text: p.survey, kind: 'muted' },
   ];
 }
 
-/** `hint`: what a click does, or null. */
+/** `hint`: what a click does, or null. The raw survey id does not show. */
 export function formatProjectInfo(name: string, year: number | null, count: number, hint: string | null): ReadoutLine[] {
   const lines: ReadoutLine[] = [
     { text: displayName(name, year), kind: 'title' },
     { text: year === null ? 'Survey year not known' : `Surveyed in ${year}` },
     { text: count > 0 ? `${formatCount(count)} points` : 'Point count not known' },
-    { text: name, kind: 'muted' },
   ];
   if (hint) lines.push({ text: hint, kind: 'muted' });
   return lines;

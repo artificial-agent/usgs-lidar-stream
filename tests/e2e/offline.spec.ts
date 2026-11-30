@@ -82,9 +82,10 @@ test('streams the fixture node, shows a readout and has no console errors', asyn
       await page.mouse.move(box.width / 2 + Math.random() * 20, box.height / 2 + Math.random() * 20);
       return page.locator('#readout').textContent();
     }, { timeout: 20_000 })
-    .toContain('Height');
+    .toContain('Height above sea level');
   await expect(page.locator('#readout')).toContainText('CO Denver, 2008');
-  await expect(page.locator('#readout')).toContainText('CO_Denver_2008');
+  // Plain words only: no raw survey id.
+  await expect(page.locator('#readout')).not.toContainText('CO_Denver_2008');
   // The readout is a tooltip next to the pointer, and it goes when the pointer leaves the map.
   const tip = (await page.locator('#readout').boundingBox())!;
   expect(tip.x).toBeGreaterThan(box.width / 2 - 40);

@@ -40,7 +40,7 @@ The tests use software WebGL (SwiftShader) and a budget of 1 million points (`?b
 
 `npm run test:e2e:offline` runs the tests in `tests/e2e/offline.spec.ts`. These tests need no network. They use a catalog with one project, the real `ept.json` and root node of `CO_Denver_2008`, and an empty basemap style. They examine these items:
 
-- The fixture node streams, and the status line shows that the load is complete. The point readout shows the elevation and the project, and the console has no errors.
+- The fixture node streams, and the status line shows that the load is complete. The point readout shows the height above sea level and the readable survey name, and the console has no errors.
 - The node request gets HTTP 503 three times. The engine tries again after 1, 2 and 4 s, and then it shows the points.
 - The catalog request gets HTTP 503. The message on the map offers **Retry**, and the retry loads the points.
 - A view without 3DEP data and a view at an overview zoom show the correct messages and the year legend.
