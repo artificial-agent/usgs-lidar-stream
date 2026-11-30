@@ -177,10 +177,16 @@ test('a shared link restores the view settings and follows the Back button', asy
 });
 
 test('a click on a survey outline in the overview flies to the survey', async ({ page }) => {
+  const errors = collectErrors(page);
   await mockWorld(page);
   // Zoom 7: the overview; the view centre is inside the fixture footprint.
   await page.goto('/?budget=1#-104.85000,39.65000,7.00,0,0');
   await expect(page.locator('#legend')).toContainText('Survey outlines');
+  // Outlines off and on again: they come back. (deck.gl cannot draw a layer object again after its removal.)
+  await page.locator('#section-display > summary').click();
+  await page.locator('#footprints').uncheck();
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.locator('#footprints').check();
   const box = (await page.locator('#deck').boundingBox())!;
   await expect
     .poll(async () => {
@@ -196,6 +202,7 @@ test('a click on a survey outline in the overview flies to the survey', async ({
   expect(stats.pointsLoaded).toBe(27926);
   await page.goBack();
   await expect(page.locator('#legend')).toContainText('Survey outlines');
+  expect(errors).toEqual([]);
 });
 
 test('folds the basemap credits and credits the point data', async ({ page }) => {
@@ -341,6 +348,13 @@ test('shows the intro card on the first visit; Esc closes it without a camera mo
   await expect(intro).toBeHidden();
   await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#-74\.0/);
   await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('about-open');
+  // The card is not modal. Esc in the search box closes it, and the focus stays in the box.
+  await page.locator('#about-open').click();
+  await expect(intro).toBeVisible();
+  await page.locator('#search-input').click();
+  await page.keyboard.press('Escape');
+  await expect(intro).toBeHidden();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('search-input');
   expect(errors).toEqual([]);
 });
 

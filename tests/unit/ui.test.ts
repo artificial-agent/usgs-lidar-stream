@@ -144,6 +144,13 @@ describe('readout', () => {
     const below = tooltipPosition(1100, 545, 200, 80, 1280, 800, panel);
     expect(overlaps(below, 200, 80)).toBe(false);
     expect(below[1]).toBeGreaterThanOrEqual(panel.bottom + 8);
+    // A phone: the tooltip is too wide for a place beside the pointer. It goes above the pointer, clear of the open sheet.
+    const sheet = { left: 0, top: 345, right: 390, bottom: 844 };
+    const [pl, pt] = tooltipPosition(195, 300, 320, 80, 390, 844, sheet);
+    expect(pt + 80).toBeLessThanOrEqual(sheet.top - 8);
+    expect(pt + 80).toBeLessThanOrEqual(300 - 14);
+    expect(pl).toBeGreaterThanOrEqual(8);
+    expect(pl + 320).toBeLessThanOrEqual(390 - 8);
     // A tooltip that fits nowhere else: the panel edge counts as the screen edge.
     const wide = tooltipPosition(500, 300, 600, 80, 1280, 800, panel);
     expect(wide[0] + 600).toBeLessThanOrEqual(panel.left - 8);

@@ -64,7 +64,8 @@ export interface ScreenRect {
 /**
  * Screen position of a tooltip of size (w, h) for a pointer at (x, y) in a
  * (screenW, screenH) area: below right of the pointer, flipped to the other
- * side at an edge, and kept on screen. The tooltip also keeps `margin` pixels
+ * side at an edge, and kept on screen. A tooltip too wide for a place beside
+ * the pointer goes below or above it. The tooltip also keeps `margin` pixels
  * clear of `avoid` (the settings panel), where a place next to the pointer
  * allows it. Pure.
  */
@@ -74,6 +75,9 @@ export function tooltipPosition(x: number, y: number, w: number, h: number, scre
     !avoid || l + w <= avoid.left - margin || l >= avoid.right + margin || t + h <= avoid.top - margin || t >= avoid.bottom + margin;
   // Below right, below left, above right, above left.
   for (const top of [y + offset, y - offset - h]) for (const left of [x + offset, x - offset - w]) if (onScreen(left, top) && clear(left, top)) return [left, top];
+  // Too wide for a place beside the pointer (a phone): below or above the pointer, moved sideways to stay on screen.
+  const mid = Math.max(margin, Math.min(x - w / 2, screenW - margin - w));
+  for (const top of [y + offset, y - offset - h]) if (onScreen(mid, top) && clear(mid, top)) return [mid, top];
   // No such place: the old rule, with the panel edge as the screen edge when the pointer is left of the panel.
   const right = avoid && x < avoid.left ? avoid.left : screenW;
   let left = x + offset;

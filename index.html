@@ -92,7 +92,8 @@
       /* Right: control panel. Its body scrolls; the header stays visible. */
       #panel {
         position: absolute; z-index: 3; top: 8px; right: 8px; width: 280px; box-sizing: border-box;
-        max-height: calc(100vh - 48px); display: flex; flex-direction: column;
+        /* Its bottom stays 6 px above the credits (i) button (10 px from the screen edge). */
+        max-height: calc(100vh - 24px - var(--attrib-btn)); display: flex; flex-direction: column;
         background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
       }
       #panel-head { flex: none; display: grid; grid-template-columns: 1fr auto auto; align-items: center; column-gap: 6px; padding: 8px 8px 8px 12px; }

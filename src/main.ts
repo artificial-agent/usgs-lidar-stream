@@ -391,6 +391,8 @@ function render(): void {
   });
   for (const k of layerCache.keys()) if (!live.has(k)) layerCache.delete(k);
 
+  // Hidden outlines come back as new layers (see FootprintLayers.forget).
+  if (!settings.footprints) footprints?.forget();
   const fp =
     footprints && settings.footprints
       ? footprints.layers({ viewport: vp, viewBbox: viewBboxMercator(vp), active: new Set(engine?.stats.activeProjects ?? []), streaming: viewState.zoom >= minZoom })

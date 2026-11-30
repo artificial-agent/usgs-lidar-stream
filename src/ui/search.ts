@@ -11,7 +11,7 @@ export interface SearchElements {
 const placeText = (p: Place): string => `${p.label} (${placeKindLabel(p.kind)})`;
 
 /** The answer to a search without text. */
-export const EMPTY_SEARCH_MESSAGE = 'Type a town, a state, or a ZIP code.';
+const EMPTY_SEARCH_MESSAGE = 'Type a town, a state, or a ZIP code.';
 
 export interface SearchControl {
   /** Removes the result or message and stops a running search: the camera moved by other means (Back, a jump). */

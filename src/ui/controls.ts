@@ -110,10 +110,10 @@ export interface ControlHandlers {
  * landscape). The panel is then a sheet over the map. index.html uses the
  * same media query.
  */
-export const PHONE_LAYOUT_QUERY = '(max-width: 640px), (max-height: 500px) and (pointer: coarse)';
+const PHONE_LAYOUT_QUERY = '(max-width: 640px), (max-height: 500px) and (pointer: coarse)';
 
 /** True while the phone layout is active. */
-export function isPhoneLayout(): boolean {
+function isPhoneLayout(): boolean {
   return window.matchMedia(PHONE_LAYOUT_QUERY).matches;
 }
 
@@ -121,7 +121,7 @@ export function isPhoneLayout(): boolean {
 let setPanel: ((open: boolean) => void) | null = null;
 
 /** Opens or folds the panel. Does nothing before bindControls. */
-export function setPanelOpen(open: boolean): void {
+function setPanelOpen(open: boolean): void {
   setPanel?.(open);
 }
 
@@ -289,8 +289,8 @@ export function bindControls(settings: Settings, h: ControlHandlers): void {
   clear.onclick = () => {
     const focused = document.activeElement === clear;
     h.clearOverlays();
-    // The button turns itself off: the focus goes to "Load example", not back to the start of the page.
-    if (focused && clear.disabled) sample.focus({ preventScroll: true });
+    // The button turns itself off: the focus goes to "Load example" (or, while the example loads, to the section title), not back to the start of the page.
+    if (focused && clear.disabled) (sample.disabled ? byId('section-data', HTMLDetailsElement).querySelector('summary')! : sample).focus({ preventScroll: true });
   };
 
   // Help text for mouse or touch; a laptop with a touch screen can change between them.

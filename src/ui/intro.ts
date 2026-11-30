@@ -86,13 +86,16 @@ export function bindIntro(e: IntroElements, o: IntroOptions): Intro {
 
   const hide = (): void => {
     if (!e.dialog.open) return;
+    // The card is not modal: when the focus is outside it (Esc in the search box), the focus stays there.
+    const active = document.activeElement;
+    const moveFocus = !active || active === document.body || e.dialog.contains(active);
     e.dialog.close();
     rememberIntroSeen(storage);
     e.open.setAttribute('aria-expanded', 'false');
     // Back to the element that had the focus; on the first visit nothing had it, so the About button gets it (not the page).
     const target = returnTo && returnTo.isConnected ? returnTo : e.open;
     returnTo = null;
-    target.focus({ preventScroll: true });
+    if (moveFocus) target.focus({ preventScroll: true });
   };
 
   const show = (): void => {

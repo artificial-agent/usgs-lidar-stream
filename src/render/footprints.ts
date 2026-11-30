@@ -100,6 +100,15 @@ export class FootprintLayers {
     return [this.outlineLayer(v), this.labelLayer(v)];
   }
 
+  /**
+   * Drops the kept layers. Call it when the layers leave the scene: deck.gl
+   * finalizes a layer that leaves its list, and a finalized layer cannot come back.
+   */
+  forget(): void {
+    this.outline = null;
+    this.labels = null;
+  }
+
   private outlineLayer(v: FootprintView): Layer {
     const activeKey = [...v.active].join('|');
     const key = `${activeKey}#${v.streaming}`;
