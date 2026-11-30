@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "Browser viewer that streams USGS 3DEP LiDAR (EPT on AWS) as one continuous zoomable point cloud",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",

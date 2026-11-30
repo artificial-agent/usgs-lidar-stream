@@ -249,3 +249,9 @@ The time to first points includes the download and the parse of the 4.4 MB proje
 - **Project index updates.** The index is a copy at a pinned commit. New 3DEP projects show only after `npm run build:catalog` and a new build.
 - **Content Security Policy in a meta tag.** A meta tag cannot set `frame-ancestors`. Set that directive as an HTTP header on the web server.
 - **Headless GPU tests.** In headless Chromium in Docker, ANGLE on Vulkan stops MapLibre from loading its style. The scripts use ANGLE on EGL.
+
+## License
+
+The code is under the MIT License. See [LICENSE](LICENSE).
+
+The point data comes from the USGS 3D Elevation Program (3DEP). It is in the public domain. The project index in `public/catalog.geojson` comes from [`hobuinc/usgs-lidar`](https://github.com/hobuinc/usgs-lidar). The basemap comes from CARTO and OpenStreetMap, and the place search uses OpenStreetMap Nominatim. Each service has its own terms.
