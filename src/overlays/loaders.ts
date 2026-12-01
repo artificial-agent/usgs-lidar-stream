@@ -55,7 +55,7 @@ export async function loadCostmap(name: string, buf: ArrayBuffer): Promise<Costm
     const def = proj4DefForEpsg(epsg);
     if (!def) throw new Error(`${name}: EPSG:${epsg} is not supported; reproject to EPSG:4326, EPSG:3857 or UTM`);
     const conv = proj4(def, 'EPSG:4326');
-    toLngLat = (x, y) => conv.forward([x, y]) as [number, number];
+    toLngLat = (x, y) => conv.forward<[number, number]>([x, y]);
   }
   const raster = await img.readRasters({ samples: [0], interleave: true });
   const values = raster as unknown as RasterValues;

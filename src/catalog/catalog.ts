@@ -131,7 +131,7 @@ export function decodeCatalog(json: unknown): { readonly type: 'FeatureCollectio
   const features: CatalogFeature[] = [];
   for (const row of json.projects as unknown[]) {
     if (!Array.isArray(row)) continue;
-    const [id, name, count, polys]: unknown[] = row;
+    const [id, name, count, polys] = row as unknown[];
     if (typeof id !== 'number' || typeof name !== 'string' || !SAFE_NAME.test(name) || !Array.isArray(polys)) continue;
     const coordinates: number[][][][] = [];
     for (const poly of polys as unknown[]) {

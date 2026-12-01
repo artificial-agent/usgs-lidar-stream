@@ -23,7 +23,7 @@ export class GeocodeCache {
   /** The cached answer for a request URL, or undefined. */
   get(url: string): unknown {
     if (this.memory.has(url)) return this.memory.get(url);
-    let raw: string | null = null;
+    let raw: string | null;
     try {
       raw = this.storage().getItem(PREFIX + url);
     } catch {

@@ -26,13 +26,16 @@
   "author": "artificial-agent",
   "type": "module",
   "engines": {
-    "node": "^22.12.0 || ^24.0.0 || >=26.0.0"
+    "node": "^22.13.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "vitest --run",
     "test:e2e": "playwright test",
     "test:e2e:offline": "playwright test offline",
@@ -50,8 +53,17 @@
   "devDependencies": {
     "@playwright/test": "1.64.1",
     "@types/emscripten": "1.41.5",
+    "prettier": "3.10.1",
     "typescript": "7.0.2",
     "vite": "8.3.4",
     "vitest": "5.0.5"
+  },
+  "workspaces": [
+    "tools/lint"
+  ],
+  "overrides": {
+    "ts-api-utils": {
+      "typescript": "6.0.3"
+    }
   }
 }

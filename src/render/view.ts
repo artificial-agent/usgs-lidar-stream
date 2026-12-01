@@ -101,7 +101,7 @@ export function createMapDeckView(opts: ViewOptions): MapDeckView {
   let styleRetries = 0;
   map.on('error', (e) => {
     if (map.isStyleLoaded()) return;
-    const msg = e.error instanceof Error ? e.error.message : String(e.error);
+    const msg = e.error instanceof Error ? e.error.message : (JSON.stringify(e.error) ?? 'unknown error');
     if (styleRetries < 3) {
       styleRetries++;
       setTimeout(() => map.setStyle(opts.style), 1000 * styleRetries);
@@ -144,7 +144,7 @@ export function createMapDeckView(opts: ViewOptions): MapDeckView {
     // Touch: pinch to zoom; two fingers turn (twist or drag sideways) and tilt (drag up or down).
     controller: { multiTouchDrag: 'rotate' },
     onViewStateChange: ({ viewState }) => {
-      sync(viewState as MapViewState);
+      sync(viewState);
       return viewState;
     },
     ...(opts.onHover ? { onHover: (info, e) => opts.onHover!(info, e?.pointerType === 'touch') } : {}),

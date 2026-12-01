@@ -74,13 +74,12 @@ function points(n: number): ShadedPoints {
 class FakeFetch {
   readonly calls: string[] = [];
   constructor(private readonly answers: Map<string, unknown[]>) {}
-  readonly fetchJson = async (url: string): Promise<unknown> => {
+  readonly fetchJson = (url: string): Promise<unknown> => {
     this.calls.push(url);
     const list = this.answers.get(url);
-    if (!list || list.length === 0) throw new HttpError(404, url);
+    if (!list || list.length === 0) return Promise.reject(new HttpError(404, url));
     const a = list.length > 1 ? list.shift() : list[0];
-    if (a instanceof Error) throw a;
-    return a;
+    return a instanceof Error ? Promise.reject(a) : Promise.resolve(a);
   };
   count(url: string): number {
     return this.calls.filter((c) => c === url).length;

@@ -150,8 +150,8 @@ export class OverlayController {
       id: 'trajectories',
       data,
       positionFormat: 'XYZ',
-      // PathLayer reads a flat typed array as one path; its accessor type only names nested arrays.
-      getPath: (d) => d.path as unknown as number[],
+      // PathLayer reads a flat typed array as one path.
+      getPath: (d) => d.path,
       // Cyan: apart from the magma costmap and the viridis points.
       getColor: [0, 240, 255, 255],
       getWidth: 4,
