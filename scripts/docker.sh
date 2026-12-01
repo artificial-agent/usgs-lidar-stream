@@ -6,7 +6,7 @@
 # on the host reaches the dev server at 127.0.0.1. Docker Desktop on macOS and
 # Windows does not provide host networking by default.
 set -euo pipefail
-IMAGE="mcr.microsoft.com/playwright:v1.64.1-noble"
+IMAGE="mcr.microsoft.com/playwright:v1.65.1-noble"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # The npm cache lives in a host folder that the current user owns. A named Docker
 # volume would belong to root, and npm (which runs as the current user) could not write to it.
