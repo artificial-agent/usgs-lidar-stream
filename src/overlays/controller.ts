@@ -39,6 +39,11 @@ export class OverlayController {
   private costmapGridAt = -Infinity;
   private mesh: { mesh: CellMesh; zShift: number; gridVersion: number } | null = null;
   private paths: { data: PathDatum[]; zShift: number; drapeVersion: number } | null = null;
+  // The layers and the costmap data object stay the same while their inputs do:
+  // a new data object makes deck.gl compute all buffers again.
+  private pathLayer: { data: PathDatum[]; layer: Layer } | null = null;
+  private costmapData: { mesh: CellMesh; data: unknown } | null = null;
+  private costmapLayerCache: { mesh: CellMesh; opacity: number; layer: Layer } | null = null;
 
   get hasTrajectories(): boolean {
     return this.trajectories.length > 0;
@@ -74,16 +79,22 @@ export class OverlayController {
     this.costmap = null;
     this.costmapGrid = null;
     this.mesh = null;
+    this.pathLayer = null;
+    this.costmapData = null;
+    this.costmapLayerCache = null;
   }
 
-  /** Text that describes the loaded overlays. */
+  /** Text that describes the loaded overlays, in plain words. */
   info(): string {
     const parts: string[] = [];
     const t = this.trajectories;
-    if (t.length) parts.push(`${t.length} trajectory line(s), ${t.reduce((a, x) => a + x.coords.length / 2, 0)} vertices`);
+    if (t.length) {
+      const points = t.reduce((a, x) => a + x.coords.length / 2, 0);
+      parts.push(`GPS track: ${t.length} line${t.length === 1 ? '' : 's'}, ${points.toLocaleString('en-US')} points.`);
+    }
     const c = this.costmap;
-    if (c) parts.push(`costmap ${c.width} x ${c.height} (EPSG:${c.epsg})`);
-    return parts.join('; ');
+    if (c) parts.push(`Cost map: ${c.width} × ${c.height} cells.`);
+    return parts.join(' ');
   }
 
   /** Drapes the overlays on the loaded points; at most once a second unless forced. */
@@ -128,27 +139,31 @@ export class OverlayController {
     const out: Layer[] = [];
     const cm = this.costmapLayer(zShift, costmapOpacity);
     if (cm) out.push(cm);
-    if (this.trajectories.length > 0) {
-      out.push(
-        new PathLayer<PathDatum>({
-          id: 'trajectories',
-          data: this.pathData(zShift),
-          positionFormat: 'XYZ',
-          // PathLayer reads a flat typed array as one path; its accessor type only names nested arrays.
-          getPath: (d) => d.path as unknown as number[],
-          // Cyan: apart from the magma costmap and the viridis points.
-          getColor: [0, 240, 255, 255],
-          getWidth: 4,
-          widthUnits: 'pixels',
-          jointRounded: true,
-          capRounded: true,
-          billboard: true,
-          // Always visible, also under a forest canopy.
-          parameters: { depthCompare: 'always' },
-        }),
-      );
-    }
+    if (this.trajectories.length > 0) out.push(this.trajectoryLayer(zShift));
     return out;
+  }
+
+  private trajectoryLayer(zShift: number): Layer {
+    const data = this.pathData(zShift);
+    if (this.pathLayer?.data === data) return this.pathLayer.layer;
+    const layer = new PathLayer<PathDatum>({
+      id: 'trajectories',
+      data,
+      positionFormat: 'XYZ',
+      // PathLayer reads a flat typed array as one path.
+      getPath: (d) => d.path,
+      // Cyan: apart from the magma costmap and the viridis points.
+      getColor: [0, 240, 255, 255],
+      getWidth: 4,
+      widthUnits: 'pixels',
+      jointRounded: true,
+      capRounded: true,
+      billboard: true,
+      // Always visible, also under a forest canopy.
+      parameters: { depthCompare: 'always' },
+    });
+    this.pathLayer = { data, layer };
+    return layer;
   }
 
   private pathData(zShift: number): PathDatum[] {
@@ -184,14 +199,22 @@ export class OverlayController {
       this.mesh = { mesh: costmapCells(c.rgba, c.width, c.height, c.corners, 256, heightAt), zShift, gridVersion: this.costmapGridVersion };
     }
     const m = this.mesh.mesh;
-    return new SolidPolygonLayer({
+    const hit = this.costmapLayerCache;
+    if (hit && hit.mesh === m && hit.opacity === opacity) return hit.layer;
+    // Binary polygon data: deck.gl accepts { length, startIndices, attributes }, which its data type does not name.
+    if (this.costmapData?.mesh !== m) {
+      this.costmapData = {
+        mesh: m,
+        data: {
+          length: m.length,
+          startIndices: m.startIndices,
+          attributes: { getPolygon: { value: m.positions, size: 3 }, getFillColor: { value: m.colors, size: 4, normalized: true } },
+        },
+      };
+    }
+    const layer = new SolidPolygonLayer({
       id: 'costmap',
-      // Binary polygon data: deck.gl accepts { length, startIndices, attributes }, which its data type does not name.
-      data: {
-        length: m.length,
-        startIndices: m.startIndices,
-        attributes: { getPolygon: { value: m.positions, size: 3 }, getFillColor: { value: m.colors, size: 4, normalized: true } },
-      } as never,
+      data: this.costmapData.data as never,
       positionFormat: 'XYZ',
       _normalize: false,
       extruded: false,
@@ -199,5 +222,7 @@ export class OverlayController {
       // Drawn over the points: a costmap is read, not occluded.
       parameters: { depthCompare: 'always', depthWriteEnabled: false },
     });
+    this.costmapLayerCache = { mesh: m, opacity, layer };
+    return layer;
   }
 }

@@ -75,7 +75,8 @@ export function polygonIntersectsBbox(poly: Polygon, b: Bbox, polyBbox: Bbox = b
   for (let i = 0, j = n - 1; i < n; j = i++) {
     for (let k = 0; k < 4; k++) {
       const l = (k + 1) % 4;
-      if (segmentsIntersect(outer[j * 2]!, outer[j * 2 + 1]!, outer[i * 2]!, outer[i * 2 + 1]!, bx[k]!, by[k]!, bx[l]!, by[l]!)) return true;
+      if (segmentsIntersect(outer[j * 2]!, outer[j * 2 + 1]!, outer[i * 2]!, outer[i * 2 + 1]!, bx[k]!, by[k]!, bx[l]!, by[l]!))
+        return true;
     }
   }
   return false;

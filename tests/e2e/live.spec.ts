@@ -6,6 +6,11 @@ import type { AppStats } from '../../src/main';
 // slowly for a screenshot, so the tests use a 1 M point budget.
 const Q = '?budget=1';
 
+// The first-visit intro card would cover the view: mark it as seen.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('lidar-explorer.intro-seen', '1'));
+});
+
 async function settle(page: Page): Promise<AppStats> {
   await page.waitForFunction(() => window.__lidar?.stats.settled === true, undefined, { timeout: 100_000 });
   // Let a few frames render after the last node arrives.
@@ -41,8 +46,8 @@ test('loads the sample overlays', async ({ page }) => {
   await page.waitForFunction(() => window.__lidar !== undefined);
   await page.evaluate(() => window.__lidar!.loadSampleOverlays());
   await settle(page);
-  await expect(page.locator('#overlay-info')).toContainText('trajectory');
-  await expect(page.locator('#overlay-info')).toContainText('costmap');
+  await expect(page.locator('#overlay-info')).toContainText('GPS track');
+  await expect(page.locator('#overlay-info')).toContainText('Cost map');
   await page.screenshot({ path: 'test-results/overlays.png' });
   expect(consoleErrors).toEqual([]);
 });
@@ -56,7 +61,13 @@ test('searches a ZIP code and moves the camera there', async ({ page }) => {
       contentType: 'application/json',
       headers: { 'access-control-allow-origin': '*' },
       body: JSON.stringify([
-        { lat: '39.7525', lon: '-104.9995', addresstype: 'postcode', display_name: '80202, Denver, Colorado, United States', boundingbox: ['39.5', '39.9', '-105.2', '-104.7'] },
+        {
+          lat: '39.7525',
+          lon: '-104.9995',
+          addresstype: 'postcode',
+          display_name: '80202, Denver, Colorado, United States',
+          boundingbox: ['39.5', '39.9', '-105.2', '-104.7'],
+        },
       ]),
     });
   });

@@ -24,6 +24,14 @@ const sampleHeap = async () => {
 };
 const heapTimer = setInterval(() => void sampleHeap().catch(() => {}), 250);
 
+// Skip the intro card: it covers the center, where the script drags the camera.
+await page.addInitScript(() => {
+  try {
+    localStorage.setItem('lidar-explorer.intro-seen', '1');
+  } catch {
+    // No storage: the card shows, and the drag can miss.
+  }
+});
 await page.goto(url);
 const renderer = await page.evaluate(() => {
   const gl = document.createElement('canvas').getContext('webgl2');
@@ -45,7 +53,11 @@ const frameStats = (ms) =>
           times.push(t - last);
           last = t;
           if (t - t0 < dur) requestAnimationFrame(f);
-          else resolve({ fps: +((times.length * 1000) / (t - t0)).toFixed(1), p95FrameMs: +times.sort((a, b) => a - b)[Math.floor(times.length * 0.95)].toFixed(1) });
+          else
+            resolve({
+              fps: +((times.length * 1000) / (t - t0)).toFixed(1),
+              p95FrameMs: +times.sort((a, b) => a - b)[Math.floor(times.length * 0.95)].toFixed(1),
+            });
         };
         requestAnimationFrame(f);
       }),
@@ -82,7 +94,13 @@ if (profile) {
     self.set(key, (self.get(key) ?? 0) + (dt[i] ?? 0));
   });
   const total = [...self.values()].reduce((a, b) => a + b, 0);
-  console.error([...self.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${(v / 1000).toFixed(0).padStart(6)} ms ${((100 * v) / total).toFixed(1).padStart(5)} %  ${k}`).join('\n'));
+  console.error(
+    [...self.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 25)
+      .map(([k, v]) => `${(v / 1000).toFixed(0).padStart(6)} ms ${((100 * v) / total).toFixed(1).padStart(5)} %  ${k}`)
+      .join('\n'),
+  );
 }
 await page.waitForFunction(() => window.__lidar.stats.settled === true, undefined, { timeout: 120_000 }).catch(() => {});
 await sampleHeap();

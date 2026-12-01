@@ -3,149 +3,503 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" href="data:," />
-    <title>USGS 3DEP LiDAR Stream</title>
+    <meta name="description" content="See 3D laser scans of the United States in your browser. LiDAR Explorer streams USGS 3DEP open data for the area that you look at. No sign-in, no install." />
+    <meta name="theme-color" content="#0e1015" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="LiDAR Explorer" />
+    <meta property="og:title" content="LiDAR Explorer — 3D laser scans of the U.S." />
+    <meta property="og:description" content="See 3D laser scans of the United States in your browser, streamed from USGS 3DEP open data." />
+    <meta property="og:url" content="https://artificial-agent.github.io/usgs-lidar-stream/" />
+    <meta property="og:image" content="https://artificial-agent.github.io/usgs-lidar-stream/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Grand Canyon as a 3D point cloud, colored by height" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="LiDAR Explorer — 3D laser scans of the U.S." />
+    <meta name="twitter:description" content="See 3D laser scans of the United States in your browser, streamed from USGS 3DEP open data." />
+    <meta name="twitter:image" content="https://artificial-agent.github.io/usgs-lidar-stream/og-image.jpg" />
+    <title>LiDAR Explorer — 3D laser scans of the U.S.</title>
+    <link rel="preload" href="%BASE_URL%catalog.json" as="fetch" crossorigin />
     <style>
-      :root { --bg: rgba(12, 12, 14, 0.86); --line: #333; --muted: #9a9a9a; --accent: #8ab4f8; --warn: #f0b429; }
+      /* Design tokens. All tracks use these names; values can be tuned, names stay. */
+      :root {
+        color-scheme: dark;
+        --bg: rgba(14, 16, 21, 0.92);           /* floating boxes and panel */
+        --surface: #1c2029;                     /* inputs, buttons */
+        --surface-hover: #262b36;
+        --line: #333a46;                        /* separators */
+        --border: #6b7385;                      /* control borders, >= 3:1 against --bg */
+        --text: #e8eaed;
+        --muted: #a9b0bc;                       /* secondary text, >= 4.5:1 against --bg */
+        --accent: #5cc8e0;
+        --accent-text: #06141a;                 /* text on --accent */
+        --warn: #f0b429;
+        --danger: #ff7b72;
+        --radius: 8px;
+        --radius-sm: 5px;
+        --font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        --font-small: 12.5px;
+        --target: 32px;                         /* min control height, fine pointer */
+        --attrib-btn: 24px;                     /* basemap credits (i) button */
+        --gap: 8px;
+        --shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+        accent-color: var(--accent);
+      }
+      @media (pointer: coarse) { :root { --target: 44px; --attrib-btn: 44px; } }
       html, body { margin: 0; height: 100%; width: 100%; overflow: hidden; }
-      body { font: 12px/1.4 system-ui, sans-serif; background: #111; color: #e6e6e6; }
-      button, input, select { font: inherit; }
+      body { font: var(--font); background: #111; color: var(--text); -webkit-text-size-adjust: 100%; }
+      button, input, select { font: inherit; color: inherit; }
       #map, #deck { position: absolute; inset: 0; width: 100%; height: 100%; }
       #deck { z-index: 1; }
+      /* deck.gl (mjolnir) sets an inline "outline: none" on the canvas; !important gives the keyboard user a focus ring. */
+      #deck:focus-visible { outline: 3px solid var(--accent) !important; outline-offset: -3px; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
       .box {
-        position: absolute; z-index: 2; padding: 6px 9px; border-radius: 4px; box-sizing: border-box;
-        background: var(--bg); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); max-width: calc(100vw - 16px);
+        position: absolute; z-index: 2; padding: 6px 10px; border-radius: var(--radius-sm); box-sizing: border-box;
+        background: var(--bg); box-shadow: var(--shadow); max-width: calc(100vw - 16px);
       }
-      .hint { color: var(--muted); font-size: 11px; }
+      .hint { color: var(--muted); font-size: var(--font-small); }
       [hidden] { display: none !important; }
-
-      /* Top left: status line, optional developer HUD, point readout. */
-      #left { position: absolute; z-index: 2; top: 8px; left: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: calc(100vw - 290px); pointer-events: none; }
-      #left .box { position: static; }
-      #status-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-      #hud { font: 11px/1.45 ui-monospace, monospace; white-space: pre; overflow: hidden; max-width: 100%; }
-      #readout { line-height: 1.5; }
-      #readout div:first-child { font-variant-numeric: tabular-nums; }
-
-      /* Top centre: message for an empty or failed view. */
-      #notice { top: 8px; left: 50%; transform: translateX(-50%); max-width: min(420px, calc(100vw - 16px)); text-align: center; color: #fff; display: flex; gap: 8px; align-items: center; }
+      a { color: var(--accent); }
 
       /* Bottom left: scale bar. */
       #scale { bottom: 8px; left: 8px; padding: 4px 8px; display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
-      #scale-bar { height: 4px; border: 1px solid #ddd; border-top: none; }
+      #scale-bar { height: 4px; border: 1px solid var(--text); border-top: none; }
 
-      /* Bottom right, above the basemap attribution: compass and 2D / 3D. */
-      #map-controls { position: absolute; z-index: 2; right: 8px; bottom: 36px; display: flex; flex-direction: column; gap: 6px; }
-      #map-controls button {
-        width: 34px; height: 34px; border-radius: 4px; border: 1px solid #444; background: var(--bg); color: #eee; cursor: pointer; padding: 0;
-        display: flex; align-items: center; justify-content: center;
+      /* Map controls: zoom, compass, 2D / 3D. Bottom left above the scale bar, so that the panel can use the full height. */
+      #map-controls {
+        --map-btn: max(34px, var(--target));
+        position: absolute; z-index: 2; left: 8px; bottom: 48px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
       }
-      #needle { width: 0; height: 0; border-left: 5px solid transparent; border-right: 5px solid transparent; border-bottom: 14px solid #e5534b; position: relative; transform-origin: 50% 100%; margin-top: -14px; }
-      #needle::after { content: ''; position: absolute; left: -5px; top: 14px; border-left: 5px solid transparent; border-right: 5px solid transparent; border-top: 14px solid #ccc; }
+      .map-group { display: flex; flex-direction: column; border-radius: var(--radius); box-shadow: var(--shadow); background: var(--bg); }
+      .map-group button, #compass {
+        width: var(--map-btn); height: var(--map-btn); padding: 0; margin: 0; cursor: pointer;
+        display: flex; align-items: center; justify-content: center;
+        background: var(--bg); color: var(--text); border: 1px solid var(--border); font-size: 15px; font-weight: 600; line-height: 1;
+      }
+      .map-group button:first-child { border-radius: var(--radius) var(--radius) 0 0; }
+      .map-group button:last-child { border-radius: 0 0 var(--radius) var(--radius); border-top: none; }
+      .map-group button:hover, #compass:hover { background: var(--surface-hover); }
+      .map-group button:disabled { color: var(--muted); cursor: default; background: var(--bg); }
+      .map-group button[aria-pressed='true'] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+      .map-group button svg { width: 16px; height: 16px; }
+      #compass { border-radius: 50%; box-shadow: var(--shadow); }
+      #needle { display: block; width: 30px; height: 30px; transform-origin: 50% 50%; }
+      #needle svg { display: block; width: 100%; height: 100%; }
 
-      /* Right: control panel. */
-      #panel { top: 8px; right: 8px; width: 270px; max-height: calc(100vh - 16px); overflow-y: auto; display: flex; flex-direction: column; gap: 7px; }
-      #panel header { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-      #panel h1 { font-size: 13px; margin: 0; font-weight: 600; }
-      #panel-toggle { background: none; border: 1px solid #444; color: #ddd; border-radius: 3px; padding: 1px 8px; cursor: pointer; }
-      #panel-body { display: flex; flex-direction: column; gap: 7px; }
+      /* Right: control panel. Its body scrolls; the header stays visible. */
+      #panel {
+        position: absolute; z-index: 3; top: 8px; right: 8px; width: 280px; box-sizing: border-box;
+        /* Its bottom stays 6 px above the credits (i) button (10 px from the screen edge). */
+        max-height: calc(100vh - 24px - var(--attrib-btn)); display: flex; flex-direction: column;
+        background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+      }
+      #panel-head { flex: none; display: grid; grid-template-columns: 1fr auto auto; align-items: center; column-gap: 6px; padding: 8px 8px 8px 12px; }
+      #panel .brand { display: contents; }
+      #panel h1 { grid-area: 1 / 1; min-width: 0; font-size: 16px; line-height: 1.25; margin: 0; font-weight: 650; letter-spacing: 0.01em; }
+      #panel .subtitle { grid-area: 2 / 1 / 3 / 4; margin: 2px 0 0; font-size: var(--font-small); line-height: 1.3; color: var(--muted); }
+      #panel.collapsed .subtitle { display: none; }
+      #panel-body {
+        flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+        display: flex; flex-direction: column; gap: var(--gap); padding: 0 12px 12px; border-top: 1px solid var(--line); padding-top: 10px;
+      }
       #panel.collapsed #panel-body { display: none; }
-      #panel label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-      #panel label.check { justify-content: flex-start; }
-      #panel input[type='range'] { width: 120px; }
-      #panel input[type='number'] { width: 70px; }
-      #panel select { width: 150px; }
-      #panel input[type='file'] { max-width: 150px; }
-      #panel .section { border-top: 1px solid var(--line); padding-top: 7px; display: flex; flex-direction: column; gap: 7px; }
-      #panel .row { display: flex; gap: 6px; flex-wrap: wrap; }
-      #panel .row button { padding: 2px 6px; }
-      .legend { display: flex; flex-direction: column; gap: 2px; }
-      .legend .title { color: #ccc; }
-      .legend .ramp { height: 10px; border-radius: 2px; }
-      .legend .ends { display: flex; justify-content: space-between; color: #aaa; }
+      #panel p { margin: 0; }
+
+      /* Controls. */
+      .btn {
+        display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box;
+        min-height: var(--target); padding: 0 12px; border-radius: var(--radius-sm); cursor: pointer;
+        background: var(--surface); color: var(--text); border: 1px solid var(--border); font-weight: 500; white-space: nowrap;
+      }
+      .btn:hover { background: var(--surface-hover); }
+      .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+      .btn.primary:hover { background: #7ad4e8; }
+      .btn.quiet { background: transparent; border-color: transparent; color: var(--muted); padding: 0 8px; }
+      .btn.quiet:hover { color: var(--text); background: var(--surface-hover); }
+      .btn:disabled, .btn:disabled:hover { opacity: 0.45; cursor: not-allowed; background: var(--surface); }
+      #panel label { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: var(--target); }
+      #panel label.check { justify-content: flex-start; cursor: pointer; }
+      #panel label.check + label.check { margin-top: calc(-1 * var(--gap) + 2px); }
+      #panel label.check:has(input:disabled), #panel .disabled { color: var(--muted); cursor: not-allowed; }
+      input[type='checkbox'] {
+        appearance: none; flex: none; width: 18px; height: 18px; margin: 0; box-sizing: border-box; cursor: inherit;
+        border: 1.5px solid var(--border); border-radius: 4px; background: var(--surface); display: inline-grid; place-content: center;
+      }
+      input[type='checkbox']::before {
+        content: ''; width: 9px; height: 5px; border: solid var(--accent-text); border-width: 0 0 2px 2px;
+        transform: translateY(-1px) rotate(-45deg) scale(0); transition: transform 0.1s;
+      }
+      input[type='checkbox']:checked { background: var(--accent); border-color: var(--accent); }
+      input[type='checkbox']:checked::before { transform: translateY(-1px) rotate(-45deg) scale(1); }
+      input[type='checkbox']:disabled { opacity: 0.45; }
+      select, input[type='search'], input[type='number'] {
+        box-sizing: border-box; min-height: var(--target); border-radius: var(--radius-sm);
+        background-color: var(--surface); color: var(--text); border: 1px solid var(--border); padding: 0 10px;
+      }
+      select:hover, input[type='search']:hover, input[type='number']:hover { border-color: var(--muted); }
+      select {
+        appearance: none; flex: 1; min-width: 0; max-width: 190px; padding-right: 30px; cursor: pointer;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a9b0bc' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+        background-repeat: no-repeat; background-position: right 10px center; background-size: 12px 8px;
+      }
+      select option { background: var(--surface); color: var(--text); }
+      select:disabled, input:disabled { opacity: 0.45; cursor: not-allowed; }
+      input::placeholder { color: var(--muted); opacity: 1; }
+      input[type='number'] { width: 76px; font-variant-numeric: tabular-nums; }
+      input[type='range'] {
+        --fill: 50%;
+        appearance: none; display: block; width: 100%; height: var(--target); margin: 0; background: transparent; cursor: pointer;
+      }
+      input[type='range']::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--fill), var(--border) var(--fill)); }
+      input[type='range']::-moz-range-track { height: 4px; border-radius: 2px; background: var(--border); }
+      input[type='range']::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--accent); }
+      input[type='range']::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--text); border: 0; box-shadow: 0 0 0 3px rgba(92, 200, 224, 0.35); }
+      input[type='range']::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--text); border: 0; box-shadow: 0 0 0 3px rgba(92, 200, 224, 0.35); }
+      @media (pointer: coarse) {
+        input[type='range']::-webkit-slider-thumb { width: 24px; height: 24px; margin-top: -10px; }
+        input[type='range']::-moz-range-thumb { width: 24px; height: 24px; }
+      }
+      input[type='range']:disabled { opacity: 0.4; cursor: not-allowed; }
+      input[type='range']:focus-visible { outline-offset: 0; }
+      .slider-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+      #panel .slider-head label { display: inline; min-height: 0; }
+      .slider-head output { color: var(--muted); font-variant-numeric: tabular-nums; font-size: var(--font-small); }
+      .slider-ends { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--font-small); margin-top: -4px; }
+      .slider.disabled .slider-head label { color: var(--muted); }
+
+      /* Search. */
+      #search { display: flex; gap: 6px; }
+      #search input { flex: 1; min-width: 0; }
+      #search-results { display: flex; flex-direction: column; gap: 4px; font-size: var(--font-small); }
+      #search-results:empty { display: none; }
+      #search-results .showing { color: var(--text); }
+      #search-results .showing b { font-weight: 600; }
+      #search-results .msg { color: var(--warn); }
+      #search-results ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+      #search-results li button, #search-more {
+        display: block; width: 100%; text-align: left; background: none; border: none; border-radius: var(--radius-sm);
+        color: var(--accent); padding: 4px 6px; margin: 0 -6px; min-height: var(--target); cursor: pointer; font-size: var(--font-small);
+      }
+      #search-more { width: auto; }
+      #search-results li button:hover, #search-more:hover { background: var(--surface-hover); }
+
+      /* Sections. */
+      #panel details { border-top: 1px solid var(--line); margin: 0 -12px; padding: 0 12px; }
+      #panel summary {
+        list-style: none; display: flex; align-items: center; gap: 8px; min-height: calc(var(--target) + 4px); cursor: pointer; font-weight: 600;
+        border-radius: var(--radius-sm);
+      }
+      #panel summary::-webkit-details-marker { display: none; }
+      #panel summary .summary-hint { flex: 1; color: var(--muted); font-weight: 400; font-size: var(--font-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; }
+      #panel summary::after {
+        content: ''; flex: none; width: 7px; height: 7px; margin: 0 4px 3px 0; border: solid var(--muted); border-width: 0 2px 2px 0;
+        transform: rotate(45deg); transition: transform 0.15s;
+      }
+      #panel details[open] > summary::after { transform: rotate(-135deg); margin-bottom: -3px; }
+      #panel summary:hover::after { border-color: var(--text); }
+      .section-body { display: flex; flex-direction: column; gap: var(--gap); padding: 2px 0 12px; }
+      #panel details:last-child .section-body { padding-bottom: 2px; }
+      .note { font-size: var(--font-small); color: var(--muted); border-left: 3px solid var(--accent); padding: 2px 0 2px 8px; }
+      .field-msg { font-size: var(--font-small); overflow-wrap: anywhere; }
+      .field-msg:empty { display: none; }
+      .field-msg.error { color: var(--danger); }
+      .field-msg.warn { color: var(--warn); }
+      .field-msg.ok { color: var(--muted); }
+
+      /* File pickers: a styled button over a hidden native input that keeps the keyboard focus. */
+      #panel label.file { position: relative; cursor: pointer; }
+      .file input[type='file'] { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; clip-path: inset(50%); }
+      .file .file-button {
+        flex: none; max-width: 150px; box-sizing: border-box; display: inline-flex; align-items: center; min-height: var(--target); padding: 0 12px;
+        border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--border); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      }
+      .file .file-button span { overflow: hidden; text-overflow: ellipsis; }
+      .file:hover .file-button { background: var(--surface-hover); }
+      .file input:focus-visible + .file-button { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .file.loaded .file-button { border-color: var(--accent); }
+      #panel .row { display: flex; gap: 8px; flex-wrap: wrap; }
+      #panel .row .btn { flex: 1; }
+
+      .legend { display: flex; flex-direction: column; gap: 3px; font-size: var(--font-small); }
+      .legend .title { color: var(--text); }
+      .legend .ramp { height: 10px; border-radius: 3px; }
+      .legend .ends { display: flex; justify-content: space-between; color: var(--muted); font-variant-numeric: tabular-nums; }
       .legend .cls { display: flex; align-items: flex-start; gap: 6px; }
       .legend .cls .name { overflow-wrap: anywhere; }
-      .legend .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; margin-top: 2px; }
-      #status { color: var(--warn); overflow-wrap: anywhere; }
-      #search { display: flex; gap: 4px; }
-      #search input { flex: 1; min-width: 0; padding: 3px 5px; }
-      #search-results { display: flex; flex-direction: column; gap: 2px; }
-      #search-results button { text-align: left; background: none; border: none; color: var(--accent); padding: 1px 0; cursor: pointer; }
-      #search-results button:hover { text-decoration: underline; }
+      .legend .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; margin-top: 3px; }
+      .legend:empty { display: none; }
+      #status { color: var(--danger); overflow-wrap: anywhere; font-size: var(--font-small); }
+      #status:empty { display: none; }
 
-      /* Phone: the panel is a sheet at the bottom; the map controls move to the top right. */
-      @media (max-width: 640px) {
+      /* Intro card: a non-modal dialog on the first visit and from the About button. */
+      #intro {
+        position: fixed; inset: 0; margin: auto; z-index: 10; box-sizing: border-box;
+        width: min(440px, calc(100vw - 32px)); height: fit-content; max-height: calc(100vh - 32px); overflow-y: auto;
+        padding: 20px 22px 18px; border: 1px solid var(--line); border-radius: 12px;
+        background: #101318; color: var(--text); box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+      }
+      #intro:focus { outline: none; }
+      #intro p { margin: 0 0 12px; }
+      .intro-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+      #intro h2 { margin: 0; font-size: 22px; line-height: 1.2; font-weight: 700; }
+      #intro .tagline { margin: 4px 0 0; color: var(--muted); font-size: var(--font-small); }
+      #intro-close { width: var(--target); height: var(--target); padding: 0; margin: -6px -10px 0 0; font-size: 22px; line-height: 1; }
+      .intro-try { margin: 16px 0 6px; font-weight: 600; }
+      .intro-places { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+      .intro-places .btn { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; padding: 8px 12px; white-space: normal; text-align: left; min-height: 52px; }
+      .intro-places .btn .place-region { font-size: var(--font-small); color: var(--muted); font-weight: 400; }
+      .intro-help { font-size: var(--font-small); color: var(--muted); }
+      .intro-credit { font-size: var(--font-small); color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }
+      .intro-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+      .intro-foot a { display: inline-flex; align-items: center; min-height: var(--target); }
+
+      /*
+       * Phone: the panel is a sheet at the bottom; the map controls move to the top right.
+       * Also a phone in landscape (a short touch screen). src/ui/controls.ts (PHONE_LAYOUT_QUERY) uses the same query.
+       */
+      @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
         /* Above the basemap attribution, which must stay visible. */
-        #panel { top: auto; bottom: 40px; left: 8px; right: 8px; width: auto; max-height: 52vh; }
-        #left { max-width: calc(100vw - 64px); }
-        #map-controls { top: 8px; bottom: auto; }
+        #panel {
+          top: auto; bottom: calc(var(--attrib-btn) + 16px); left: 8px; right: 8px; width: auto;
+          /* Never under the map controls (5 buttons and 2 gaps, from the top). */
+          max-height: min(52vh, calc(100vh - 48px - var(--attrib-btn) - 5 * max(34px, var(--target))));
+          max-height: min(52dvh, calc(100dvh - 48px - var(--attrib-btn) - 5 * max(34px, var(--target))));
+        }
+        #panel .subtitle { display: none; }
+        #map-controls { top: 8px; right: 8px; left: auto; bottom: auto; align-items: flex-end; }
         #scale { display: none; }
-        #notice { top: auto; bottom: 112px; }
+        #intro { padding: 14px 16px; }
+        #intro h2 { font-size: 20px; }
+        #intro .tagline { display: none; }
+        #intro p { margin-bottom: 10px; }
+        .intro-try { margin-top: 12px; }
+        .intro-places { margin-bottom: 12px; }
+        .intro-places .btn { min-height: var(--target); padding: 6px 10px; }
+      }
+      /*
+       * Phone in landscape: the screen is short. The sheet takes the bottom left, clear of the map
+       * controls on the right and of the basemap credits, so that most of the map stays visible.
+       */
+      @media (max-height: 500px) and (pointer: coarse) {
+        #panel {
+          bottom: 8px; right: auto; width: min(360px, calc(100vw - 24px - max(34px, var(--target))));
+          max-height: min(60vh, calc(100vh - 16px));
+          max-height: min(60dvh, calc(100dvh - 16px));
+        }
+      }
+
+      /* === Map track styles: readout, notice actions, progress, WebGL message (map agent adds rules below) === */
+
+      /* Top left: status line and the optional developer HUD. */
+      #left { position: absolute; z-index: 2; top: 8px; left: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; max-width: calc(100vw - 290px); pointer-events: none; }
+      #left .box { position: static; }
+      #status-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; font-size: var(--font-small); color: var(--text); font-variant-numeric: tabular-nums; }
+      #hud { font: 11px/1.45 ui-monospace, monospace; white-space: pre; overflow: hidden; max-width: 100%; }
+
+      /* Screen-reader text: the status changes, once per change. */
+      .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+      /* Top edge: a thin bar while data loads. */
+      #progress { position: fixed; z-index: 5; top: 0; left: 0; right: 0; height: 3px; overflow: hidden; pointer-events: none; background: color-mix(in srgb, var(--accent) 25%, transparent); }
+      #progress::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 35%; background: var(--accent); animation: progress-slide 1.4s ease-in-out infinite; }
+      @keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+      @media (prefers-reduced-motion: reduce) {
+        #progress::after { animation: none; width: 100%; opacity: 0.6; }
+      }
+
+      /* Point readout: a tooltip next to the pointer; main.ts sets the position, clear of the panel. Opaque, with a border, so that it never merges with the panel or the points. */
+      #readout {
+        position: fixed; z-index: 4; left: 0; top: 0; pointer-events: none; max-width: min(320px, calc(100vw - 16px));
+        font-size: var(--font-small); line-height: 1.45; color: var(--text); padding: 7px 10px; border-radius: var(--radius-sm); box-shadow: var(--shadow); overflow-wrap: anywhere;
+        background: #0e1015; border: 1px solid var(--border);
+      }
+      #readout .title { font-weight: 600; font-size: 13px; }
+      #readout .muted { color: var(--muted); font-size: 11.5px; }
+      #readout div { font-variant-numeric: tabular-nums; }
+
+      /* Top centre: message for an empty or failed view, with one action. */
+      #notice {
+        /* Centered in the map area left of the panel (280 px wide, 8 px from the edge), so the panel never covers it. */
+        top: 8px; left: calc((100vw - 296px) / 2); transform: translateX(-50%); max-width: min(460px, calc(100vw - 312px)); box-sizing: border-box;
+        display: flex; gap: 10px; align-items: center; padding: 8px 8px 8px 12px; border-radius: var(--radius); box-shadow: var(--shadow); color: var(--text); font-size: 13px;
+      }
+      #notice-text { flex: 1 1 auto; }
+      #notice-action {
+        flex: none; min-height: var(--target); padding: 0 12px; border: 0; border-radius: var(--radius-sm); cursor: pointer;
+        background: var(--accent); color: var(--accent-text); font-weight: 600; white-space: nowrap;
+      }
+      #notice-action:hover { filter: brightness(1.1); }
+      #notice-action:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+      /* No WebGL 2: one message on the whole page. */
+      .fatal { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; padding: 24px; box-sizing: border-box; background: #111; color: var(--text); text-align: center; font: var(--font); }
+      .fatal h2 { margin: 0; font-size: 20px; }
+      .fatal p { margin: 0; max-width: 34em; color: var(--muted); }
+      .fatal .app { margin-bottom: 16px; color: var(--text); font-size: 16px; font-weight: 650; letter-spacing: 0.01em; }
+      .fatal .more { margin-top: 16px; }
+      .fatal a { display: inline-flex; align-items: center; min-height: var(--target); }
+
+      /* Basemap credits: folded to an (i) button, in the colors of the page. */
+      #map .maplibregl-ctrl-attrib.maplibregl-compact { background: var(--bg); color: var(--muted); font: 11px/20px system-ui, sans-serif; box-shadow: var(--shadow); }
+      #map .maplibregl-ctrl-attrib a { color: var(--muted); }
+      #map .maplibregl-ctrl-attrib a:hover { color: var(--text); }
+      #map .maplibregl-ctrl-attrib-button { filter: invert(1); background-color: transparent; }
+      /* A touch screen: the (i) button is a 44 px target; the icon keeps its size. */
+      @media (pointer: coarse) {
+        /* 12 + 20 (one line of text) + 12 = 44 px, the size of the button. */
+        #map .maplibregl-ctrl-attrib.maplibregl-compact { padding: 12px var(--attrib-btn) 12px 0; border-radius: calc(var(--attrib-btn) / 2); }
+        #map .maplibregl-ctrl-attrib.maplibregl-compact-show { padding: 12px calc(var(--attrib-btn) + 4px) 12px 14px; }
+        #map .maplibregl-ctrl-attrib-button {
+          width: var(--attrib-btn); height: var(--attrib-btn); border-radius: calc(var(--attrib-btn) / 2);
+          background-position: center; background-repeat: no-repeat; background-size: 24px 24px;
+        }
+      }
+
+      @media (max-width: 640px), (max-height: 500px) and (pointer: coarse) {
+        #left { max-width: calc(100vw - 64px); }
+        /* At the top, clear of the map buttons; the status line hides while a notice shows. */
+        #notice { top: 8px; bottom: auto; left: 8px; right: 52px; transform: none; max-width: none; flex-wrap: wrap; }
+        #notice-action { flex: 1 1 auto; }
       }
     </style>
   </head>
   <body>
-    <div id="map"></div>
-    <canvas id="deck"></canvas>
+    <dialog id="intro" aria-labelledby="intro-title" aria-describedby="intro-text" tabindex="-1">
+      <div class="intro-head">
+        <div>
+          <h2 id="intro-title">LiDAR Explorer</h2>
+          <p class="tagline">3D laser scans of the U.S. from USGS 3DEP open data</p>
+        </div>
+        <button id="intro-close" type="button" class="btn quiet" aria-label="Close" title="Close">&times;</button>
+      </div>
+      <p id="intro-text">Aircraft scan the ground with lasers. The USGS publishes these scans as free open data. This viewer loads the 3D points for the area that you look at.</p>
+      <p class="intro-try" id="intro-try">Try:</p>
+      <div id="intro-places" class="intro-places" role="group" aria-labelledby="intro-try"></div>
+      <p id="intro-help" class="intro-help"></p>
+      <p class="intro-credit">Data: USGS 3D Elevation Program (3DEP).<br />Independent project. Not affiliated with the USGS.</p>
+      <div class="intro-foot">
+        <a href="https://github.com/artificial-agent/usgs-lidar-stream" target="_blank" rel="noopener">Code on GitHub</a>
+        <button id="intro-start" type="button" class="btn primary">Explore the map</button>
+      </div>
+    </dialog>
 
-    <div id="left">
-      <div id="status-line" class="box" aria-live="polite">Starting...</div>
-      <div id="hud" class="box" hidden></div>
-      <div id="readout" class="box" hidden></div>
-    </div>
-    <div id="notice" class="box" role="status" hidden><span id="notice-text"></span><button id="notice-retry" type="button" hidden>Retry</button></div>
-    <div id="scale" class="box"><div id="scale-bar"></div><div id="scale-label" class="hint"></div></div>
-    <div id="map-controls">
-      <button id="compass" type="button" title="North up" aria-label="Turn the map to north up"><span id="needle"></span></button>
-      <button id="tilt" type="button" title="Look straight down">2D</button>
-    </div>
-
-    <div id="panel" class="box">
-      <header>
-        <h1>USGS 3DEP LiDAR</h1>
-        <button id="panel-toggle" type="button" aria-expanded="true" aria-controls="panel-body">Hide</button>
+    <section id="panel" aria-label="LiDAR Explorer settings">
+      <header id="panel-head">
+        <div class="brand">
+          <h1>LiDAR Explorer</h1>
+          <p class="subtitle">3D laser scans of the U.S. from USGS 3DEP open data</p>
+        </div>
+        <button id="about-open" type="button" class="btn" aria-haspopup="dialog" aria-controls="intro" title="What is this?">About</button>
+        <button id="panel-toggle" type="button" class="btn" aria-expanded="true" aria-controls="panel-body">Hide</button>
       </header>
-      <form id="search" autocomplete="off" role="search">
-        <input id="search-input" type="search" placeholder="Town, state, or ZIP code" aria-label="Search a place" />
-        <button type="submit">Go</button>
-      </form>
-      <div id="search-results"></div>
       <div id="panel-body">
-        <div class="hint">Drag to pan. Right-drag or Ctrl-drag to turn and tilt. Scroll to zoom. Point at the data to read a point.</div>
-        <label title="What the point colour shows">Colour by
+        <form id="search" autocomplete="off" role="search">
+          <input id="search-input" type="search" placeholder="Town, state, or ZIP code" aria-label="Search a place" enterkeyhint="search" />
+          <button type="submit" class="btn">Go</button>
+        </form>
+        <div id="search-results" aria-live="polite"></div>
+        <p id="hint" class="hint">Drag to move. Right-drag to turn and tilt. Scroll to zoom. Point at the data to read it.</p>
+        <p id="overview-note" class="note" hidden>These settings apply to the 3D points.</p>
+        <label title="What the point color shows">Color by
           <select id="color-mode">
-            <option value="elevation">Elevation</option>
-            <option value="classification">Class (ground, building, ...)</option>
-            <option value="intensity">Return intensity</option>
-            <option value="rgb">True colour (if present)</option>
-            <option value="project">Project (shows seams)</option>
+            <option value="elevation" title="Height above sea level">Height</option>
+            <option value="classification" title="Ground, buildings, trees, water… as labeled by the survey">Surface type</option>
+            <option value="intensity" title="How strongly each surface reflected the laser">Laser brightness</option>
+            <option value="rgb" title="Colors from aerial photos, where the survey has them">Photo color</option>
+            <option value="project" title="One color per survey; shows where surveys meet">Survey</option>
           </select>
         </label>
-        <label class="check" title="Darken slopes that face away from the light, for a 3D effect"><input type="checkbox" id="shading" checked /> Shading</label>
-        <label class="check" title="Show only points classified as ground (ASPRS class 2)"><input type="checkbox" id="ground-only" /> Ground only</label>
-        <label class="check" title="Hide the noise classes 7 (low point) and 18 (high noise)"><input type="checkbox" id="hide-noise" checked /> Hide noise points</label>
         <div id="legend" class="legend"></div>
-        <div class="section">
-          <label title="Point size in screen pixels">Point size <input type="range" id="point-size" min="1" max="8" step="0.5" value="2" /></label>
-          <label class="check" title="Make points larger where the data is sparse, so the surface has no holes"><input type="checkbox" id="adaptive-size" checked /> Fill gaps between points</label>
-          <label title="Left: more detail and more downloads. Right: less detail, faster.">Detail <input type="range" id="target-px" min="1" max="8" step="0.5" value="2" /></label>
-          <label title="Most points kept in memory and drawn, in millions">Point limit (millions) <input type="number" id="budget" min="0.5" max="50" step="0.5" value="5" /></label>
-          <label class="check" title="Outline of each LiDAR project, coloured by acquisition year"><input type="checkbox" id="footprints" checked /> Project outlines</label>
-        </div>
-        <div class="section">
-          <label title="GeoJSON, KML or GPX line">Trajectory <input type="file" id="trajectory-file" accept=".geojson,.json,.kml,.gpx" /></label>
-          <label title="Single-band GeoTIFF in EPSG:4326, 3857 or UTM">Costmap <input type="file" id="costmap-file" accept=".tif,.tiff" /></label>
-          <label>Costmap opacity <input type="range" id="costmap-opacity" min="0" max="1" step="0.05" value="0.55" /></label>
-          <div id="cost-legend" class="legend"></div>
-          <div class="row">
-            <button id="sample-overlays" type="button">Load sample overlays</button>
-            <button id="clear-overlays" type="button">Clear overlays</button>
+        <label class="check" title="Darken slopes that face away from the light"><input type="checkbox" id="shading" checked /> 3D shading</label>
+        <label class="check" title="Hide buildings and trees"><input type="checkbox" id="ground-only" /> Bare ground only</label>
+        <label class="check" title="Hide laser errors such as birds and low points"><input type="checkbox" id="hide-noise" checked /> Hide stray points</label>
+
+        <details id="section-display">
+          <summary>Display <span class="summary-hint">Point size, outlines</span></summary>
+          <div class="section-body">
+            <div class="slider" id="point-size-field">
+              <div class="slider-head"><label for="point-size">Point size</label><output id="point-size-value" for="point-size">2</output></div>
+              <input type="range" id="point-size" min="1" max="8" step="0.5" value="2" />
+            </div>
+            <label class="check" title="Draw larger points where the data is sparse"><input type="checkbox" id="adaptive-size" checked /> Fill gaps</label>
+            <label class="check" title="Outline of each survey, colored by year"><input type="checkbox" id="footprints" checked /> Survey outlines</label>
           </div>
-          <div id="overlay-info" class="hint"></div>
-        </div>
-        <div id="status" role="alert"></div>
+        </details>
+
+        <details id="section-quality">
+          <summary>Quality <span class="summary-hint">Detail, max points</span></summary>
+          <div class="section-body">
+            <div class="slider" id="target-px-field" title="More detail downloads more data">
+              <div class="slider-head"><label for="target-px">Detail</label><output id="target-px-value" for="target-px">High</output></div>
+              <input type="range" id="target-px" min="1" max="8" step="0.5" value="7" aria-describedby="target-px-ends" />
+              <div class="slider-ends" id="target-px-ends" aria-hidden="true"><span>Less</span><span>More</span></div>
+            </div>
+            <label title="The most points that the viewer keeps and draws">Max points (millions) <input type="number" id="budget" min="0.5" max="50" step="0.5" value="5" inputmode="decimal" aria-describedby="budget-note" /></label>
+            <p id="budget-note" class="field-msg warn" role="status"></p>
+            <p class="hint">More detail and more points download more data and need a faster device.</p>
+          </div>
+        </details>
+
+        <details id="section-data">
+          <summary>Your data <span class="summary-hint">GPS track, cost map</span></summary>
+          <div class="section-body">
+            <p class="hint">Show your own files on the 3D ground. The files stay on your device.</p>
+            <label class="file" title="GeoJSON, KML or GPX line">GPS track
+              <input type="file" id="trajectory-file" accept=".geojson,.json,.kml,.gpx" aria-describedby="trajectory-msg" />
+              <span class="file-button" id="trajectory-name"><span>Choose file</span></span>
+            </label>
+            <p id="trajectory-msg" class="field-msg" role="status"></p>
+            <label class="file" title="Single-band GeoTIFF raster">Cost map
+              <input type="file" id="costmap-file" accept=".tif,.tiff" aria-describedby="costmap-msg" />
+              <span class="file-button" id="costmap-name"><span>Choose file</span></span>
+            </label>
+            <p id="costmap-msg" class="field-msg" role="status"></p>
+            <div class="slider" id="costmap-opacity-field">
+              <div class="slider-head"><label for="costmap-opacity">Cost map opacity</label><output id="costmap-opacity-value" for="costmap-opacity">55%</output></div>
+              <input type="range" id="costmap-opacity" min="0" max="1" step="0.05" value="0.55" />
+            </div>
+            <div id="cost-legend" class="legend"></div>
+            <div class="row">
+              <button id="sample-overlays" type="button" class="btn">Load example</button>
+              <button id="clear-overlays" type="button" class="btn">Remove overlays</button>
+            </div>
+            <p class="hint">Example: a made-up GPS track and cost map in a Colorado forest.</p>
+            <div id="overlay-info" class="hint"></div>
+            <div id="status" role="alert"></div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <div id="map-controls" role="group" aria-label="Map controls">
+      <div class="map-group">
+        <button id="zoom-in" type="button" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
+        <button id="zoom-out" type="button" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h12" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
+      </div>
+      <button id="compass" type="button" title="Turn the map to north up" aria-label="Turn the map to north up">
+        <span id="needle"><svg viewBox="0 0 30 30" aria-hidden="true"><text x="15" y="9.2" text-anchor="middle" font-size="9" font-weight="700" font-family="system-ui, sans-serif" fill="#ff7b72">N</text><path d="M15 10.5l3.4 8H11.6z" fill="#ff7b72" /><path d="M11.6 18.5h6.8L15 26z" fill="#c9ced6" /></svg></span>
+      </button>
+      <div class="map-group" role="group" aria-label="View angle">
+        <button id="view-2d" type="button" aria-pressed="false" title="Look straight down">2D</button>
+        <button id="view-3d" type="button" aria-pressed="true" title="Tilt the view">3D</button>
       </div>
     </div>
+
+    <div id="map"></div>
+    <canvas id="deck" aria-label="3D map. Arrow keys move the map, plus and minus zoom, Shift and arrow keys turn and tilt."></canvas>
+
+    <div id="left">
+      <div id="status-line" class="box">Starting…</div>
+      <div id="hud" class="box" hidden></div>
+    </div>
+    <div id="status-live" class="sr-only" role="status" aria-live="polite"></div>
+    <div id="progress" aria-hidden="true" hidden></div>
+    <div id="readout" class="box" hidden></div>
+    <div id="notice" class="box" role="status" hidden><span id="notice-text"></span><button id="notice-action" type="button" hidden></button></div>
+    <div id="scale" class="box"><div id="scale-bar"></div><div id="scale-label" class="hint"></div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

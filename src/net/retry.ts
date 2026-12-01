@@ -28,7 +28,13 @@ export function backoffMs(attempts: number, policy: RetryPolicy = DEFAULT_RETRY_
 }
 
 /** The record after one more failure. */
-export function recordFailure(prev: FailureRecord | undefined, now: number, transient: boolean, message: string, policy: RetryPolicy = DEFAULT_RETRY_POLICY): FailureRecord {
+export function recordFailure(
+  prev: FailureRecord | undefined,
+  now: number,
+  transient: boolean,
+  message: string,
+  policy: RetryPolicy = DEFAULT_RETRY_POLICY,
+): FailureRecord {
   const attempts = (prev?.attempts ?? 0) + 1;
   return { attempts, retryAt: transient ? now + backoffMs(attempts, policy) : Infinity, permanent: !transient, message };
 }

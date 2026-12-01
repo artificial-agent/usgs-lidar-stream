@@ -1,12 +1,11 @@
 import { isRecord } from '../util/guards';
 import type { Bounds3, EptMetadata, EptSchemaEntry } from './types';
 
-
 function toBounds3(v: unknown, field: string): Bounds3 {
   if (!Array.isArray(v) || v.length !== 6 || !v.every((n) => typeof n === 'number')) {
     throw new Error(`ept.json: ${field} must be an array of 6 numbers`);
   }
-  const [a, b, c, d, e, f] = v as number[];
+  const [a, b, c, d, e, f] = v;
   return [a!, b!, c!, d!, e!, f!];
 }
 

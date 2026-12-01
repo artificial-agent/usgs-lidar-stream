@@ -1,9 +1,11 @@
 import { LayerExtension, type Layer } from '@deck.gl/core';
+import { ELEVATION_RAMP_START } from '../color/colormap';
 
 /**
  * Elevation colour on the GPU. The vertex shader maps the point z (metres, as
  * stored; the scene z shift is in the model matrix) through viridis over a
- * uniform range and multiplies it by the red channel of the point colour,
+ * uniform range (from ELEVATION_RAMP_START on, as the legend table) and
+ * multiplies it by the red channel of the point colour,
  * which carries the hillshade factor. A new colour range is then one uniform
  * update, not a recolour of every point on the CPU.
  *
@@ -49,7 +51,7 @@ const elevationColorModule = {
 const injection = /* glsl */ `\
   if (elevationColor.enabled > 0.5) {
     float t = clamp((geometry.worldPosition.z - elevationColor.zMin) / max(elevationColor.zMax - elevationColor.zMin, 0.001), 0.0, 1.0);
-    color.rgb = elevationColor_viridis(t) * color.r;
+    color.rgb = elevationColor_viridis(${ELEVATION_RAMP_START.toFixed(4)} + ${(1 - ELEVATION_RAMP_START).toFixed(4)} * t) * color.r;
   }
 `;
 
@@ -64,7 +66,9 @@ export class ElevationColorExtension extends LayerExtension {
   override draw(this: Layer): void {
     // The extension props are not in the base layer prop type; defaultProps guarantees them.
     const p = this.props as unknown as ElevationColorProps;
-    this.setShaderModuleProps({ elevationColor: { zMin: p.elevationRange[0], zMax: p.elevationRange[1], enabled: p.elevationColor ? 1 : 0 } });
+    this.setShaderModuleProps({
+      elevationColor: { zMin: p.elevationRange[0], zMax: p.elevationRange[1], enabled: p.elevationColor ? 1 : 0 },
+    });
   }
 }
 

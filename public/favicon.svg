@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>LiDAR Explorer</title>
+  <defs>
+    <linearGradient id="h" x1="0" y1="12" x2="0" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fde725" />
+      <stop offset="0.4" stop-color="#5ec962" />
+      <stop offset="0.7" stop-color="#21918c" />
+      <stop offset="1" stop-color="#3b528b" />
+    </linearGradient>
+    <pattern id="dots" width="5.5" height="5.5" patternUnits="userSpaceOnUse" x="1" y="0.5">
+      <circle cx="2.75" cy="2.75" r="2.05" fill="#fff" />
+    </pattern>
+    <mask id="m">
+      <rect width="64" height="64" fill="url(#dots)" />
+    </mask>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0e1015" />
+  <path d="M5 57 L21 27 L29 38 L42 12 L59 57 Z" fill="url(#h)" mask="url(#m)" />
+  <path d="M5 57 L21 27 L29 38 L42 12 L59 57" fill="none" stroke="url(#h)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" />
+</svg>

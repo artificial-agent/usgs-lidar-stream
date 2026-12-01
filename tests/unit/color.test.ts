@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildViridisLut, colorByElevation } from '../../src/color/colormap';
+import { buildElevationLut, buildViridisLut, buildYearLut, colorByElevation, ELEVATION_RAMP_START } from '../../src/color/colormap';
 
 const lut = buildViridisLut();
 const entry = (i: number): number[] => Array.from(lut.subarray(i * 3, i * 3 + 3));
@@ -23,6 +23,44 @@ describe('viridis LUT', () => {
       const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
       expect(y).toBeGreaterThan(prev);
       prev = y;
+    }
+  });
+});
+
+/** WCAG contrast ratio of two sRGB colours. */
+function contrast(a: readonly number[], b: readonly number[]): number {
+  const lum = (c: readonly number[]): number => {
+    const l = c.map((v) => {
+      const s = v / 255;
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * l[0]! + 0.7152 * l[1]! + 0.0722 * l[2]!;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe('height ramp', () => {
+  const height = buildElevationLut();
+  it('starts on viridis past its darkest purple and ends on its yellow', () => {
+    expect(ELEVATION_RAMP_START).toBeGreaterThan(0.1);
+    expect(Array.from(height.subarray(765, 768))).toEqual(entry(255));
+    // The basemap background is about #0e0e0e: the lowest height stays visible on it.
+    expect(contrast(entry(0), [14, 14, 14])).toBeLessThan(1.5);
+    expect(contrast(Array.from(height.subarray(0, 3)), [14, 14, 14])).toBeGreaterThan(2);
+  });
+});
+
+describe('survey year colours', () => {
+  it('share no colour with the height ramp', () => {
+    const years = buildYearLut();
+    const height = buildElevationLut();
+    for (let k = 0; k < 256; k += 5) {
+      const y = years.subarray(k * 3, k * 3 + 3);
+      let nearest = Infinity;
+      for (let j = 0; j < 256; j++)
+        nearest = Math.min(nearest, Math.hypot(y[0]! - height[j * 3]!, y[1]! - height[j * 3 + 1]!, y[2]! - height[j * 3 + 2]!));
+      expect(nearest).toBeGreaterThan(60);
     }
   });
 });

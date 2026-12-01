@@ -55,10 +55,22 @@ export function fillHoles(g: HeightGrid, iterations: number): HeightGrid {
         if (!Number.isNaN(cur[c]!)) continue;
         let s = 0;
         let n = 0;
-        if (x > 0 && !Number.isNaN(cur[c - 1]!)) { s += cur[c - 1]!; n++; }
-        if (x < g.nx - 1 && !Number.isNaN(cur[c + 1]!)) { s += cur[c + 1]!; n++; }
-        if (y > 0 && !Number.isNaN(cur[c - g.nx]!)) { s += cur[c - g.nx]!; n++; }
-        if (y < g.ny - 1 && !Number.isNaN(cur[c + g.nx]!)) { s += cur[c + g.nx]!; n++; }
+        if (x > 0 && !Number.isNaN(cur[c - 1]!)) {
+          s += cur[c - 1]!;
+          n++;
+        }
+        if (x < g.nx - 1 && !Number.isNaN(cur[c + 1]!)) {
+          s += cur[c + 1]!;
+          n++;
+        }
+        if (y > 0 && !Number.isNaN(cur[c - g.nx]!)) {
+          s += cur[c - g.nx]!;
+          n++;
+        }
+        if (y < g.ny - 1 && !Number.isNaN(cur[c + g.nx]!)) {
+          s += cur[c + g.nx]!;
+          n++;
+        }
         if (n > 0) {
           next[c] = s / n;
           changed = true;

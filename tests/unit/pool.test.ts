@@ -36,11 +36,15 @@ const grid = { bbox: [0, 0, 1, 1] as const, res: 8 };
 
 function makePool(size = 1) {
   const workers: FakeWorker[] = [];
-  const pool = new DecodePool(size, () => {
-    const w = new FakeWorker();
-    workers.push(w);
-    return w;
-  }, { jobTimeoutMs: 30_000, pingTimeoutMs: 5000, maxRespawns: 3 });
+  const pool = new DecodePool(
+    size,
+    () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+    { jobTimeoutMs: 30_000, pingTimeoutMs: 5000, maxRespawns: 3 },
+  );
   return { pool, workers };
 }
 
@@ -83,6 +87,34 @@ describe('DecodePool', () => {
     expect(workers[0]!.sent.some((m) => m.type === 'cancel')).toBe(true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(workers).toHaveLength(1);
+  });
+
+  it('keeps a slow job open while progress arrives, and times it out when progress stops', async () => {
+    const { pool, workers } = makePool();
+    const w = workers[0]!;
+    const caught = pool.decode('a', transform, grid).promise.catch((e: unknown) => e);
+    const id = w.lastDecodeId();
+    // 100 s in total, but never 30 s without progress.
+    for (let i = 0; i < 5; i++) {
+      await vi.advanceTimersByTimeAsync(20_000);
+      w.answer({ type: 'progress', id });
+    }
+    expect(w.sent.some((m) => m.type === 'cancel')).toBe(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(await caught).toBeInstanceOf(TransientError);
+    expect(w.sent.some((m) => m.type === 'cancel' && m.id === id)).toBe(true);
+  });
+
+  it('ignores progress for a job that is already finished', async () => {
+    const { pool, workers } = makePool();
+    const w = workers[0]!;
+    const job = pool.decode('a', transform, grid).promise;
+    const id = w.lastDecodeId();
+    w.answer({ type: 'error', id, message: 'HTTP 404', aborted: false, transient: false });
+    await expect(job).rejects.toBeInstanceOf(PermanentDecodeError);
+    w.answer({ type: 'progress', id });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(w.sent.some((m) => m.type === 'cancel')).toBe(false);
   });
 
   it('replaces a worker with a blocked event loop', async () => {

@@ -10,12 +10,25 @@ function surface(z: (x: number, y: number) => number): Float32Array {
 
 describe('shadePoints', () => {
   it('keeps a flat surface at full brightness', () => {
-    expect(new Set(shadePoints(surface(() => 5), 16))).toEqual(new Set([255]));
+    expect(
+      new Set(
+        shadePoints(
+          surface(() => 5),
+          16,
+        ),
+      ),
+    ).toEqual(new Set([255]));
   });
   it('lights a slope that faces north-west and darkens one that faces south-east', () => {
     // z falls towards the north-west: the slope faces the light.
-    const towardsLight = shadePoints(surface((x, y) => x - y), 16);
-    const awayFromLight = shadePoints(surface((x, y) => y - x), 16);
+    const towardsLight = shadePoints(
+      surface((x, y) => x - y),
+      16,
+    );
+    const awayFromLight = shadePoints(
+      surface((x, y) => y - x),
+      16,
+    );
     const mid = 8 * 16 + 8;
     expect(towardsLight[mid]).toBe(255);
     expect(awayFromLight[mid]).toBeLessThan(160);
@@ -28,6 +41,8 @@ describe('shadePoints', () => {
 
 describe('applyShade', () => {
   it('multiplies each colour channel by the shade factor', () => {
-    expect(Array.from(applyShade(new Uint8Array([200, 100, 0, 255, 255, 255]), new Uint8Array([255, 128]), 3))).toEqual([200, 100, 0, 128, 128, 128]);
+    expect(Array.from(applyShade(new Uint8Array([200, 100, 0, 255, 255, 255]), new Uint8Array([255, 128]), 3))).toEqual([
+      200, 100, 0, 128, 128, 128,
+    ]);
   });
 });

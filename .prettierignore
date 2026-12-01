@@ -1,0 +1,14 @@
+# Made by tools, data that the app serves, or not the code of this project.
+dist/
+test-results/
+playwright-report/
+package-lock.json
+public/
+tests/fixtures/
+.claude/
+
+# Prose and markup that people format by hand:
+# - Markdown: the docs are in ASD-STE100 Simplified Technical English, with wide tables.
+# - index.html: the page CSS has one compact rule per line.
+*.md
+index.html

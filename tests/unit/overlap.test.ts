@@ -57,7 +57,17 @@ describe('spacing rules', () => {
 
 describe('occupancyRaster', () => {
   it('marks cells with points and ignores points outside the box', () => {
-    const occ = occupancyRaster([src([[0.5, 0.5], [3.5, 1.5], [9, 9]])], [0, 0, 4, 4], 4);
+    const occ = occupancyRaster(
+      [
+        src([
+          [0.5, 0.5],
+          [3.5, 1.5],
+          [9, 9],
+        ]),
+      ],
+      [0, 0, 4, 4],
+      4,
+    );
     expect(Array.from(occ)).toEqual([1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
   it('undoes the ground scale and origin of the source', () => {
@@ -84,7 +94,7 @@ describe('erode and hideMask', () => {
   });
   it('never hides older data past the newer edge (no gap)', () => {
     const m = hideMask(occ, res);
-    for (let i = 0; i < m.length; i++) if (m[i]) expect(occ[i] || (i % res) < 4).toBeTruthy();
+    for (let i = 0; i < m.length; i++) if (m[i]) expect(occ[i] || i % res < 4).toBeTruthy();
   });
 });
 

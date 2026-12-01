@@ -1,5 +1,16 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BUCKET_URL, compareProjects, footprintIntersects, isBucketUrl, parseAcquisitionYear, parseCatalog, projectsInView } from '../../src/catalog/catalog';
+import {
+  BUCKET_URL,
+  CATALOG_FORMAT,
+  compareProjects,
+  decodeCatalog,
+  footprintIntersects,
+  isBucketUrl,
+  parseAcquisitionYear,
+  parseCatalog,
+  projectsInView,
+} from '../../src/catalog/catalog';
 import { lngLatToMercator } from '../../src/geo/mercator';
 import type { Bbox } from '../../src/geo/polygon';
 
@@ -43,7 +54,20 @@ function square(id: number, name: string, w: number, s: number, e: number, n: nu
   return {
     type: 'Feature',
     properties: { id, name, count: 100, url: `${BUCKET_URL}${name}/ept.json` },
-    geometry: { type: 'MultiPolygon', coordinates: [[[[w, s], [e, s], [e, n], [w, n], [w, s]]]] },
+    geometry: {
+      type: 'MultiPolygon',
+      coordinates: [
+        [
+          [
+            [w, s],
+            [e, s],
+            [e, n],
+            [w, n],
+            [w, s],
+          ],
+        ],
+      ],
+    },
   };
 }
 
@@ -54,7 +78,10 @@ const catalog = parseCatalog({
     square(2, 'New_2020', -105.0, 39.7, -104.8, 39.9),
     square(3, 'Far_2019', -100.1, 40.0, -100.0, 40.1),
     { type: 'Feature', properties: { id: 4, name: 'Broken' }, geometry: null },
-    { ...(square(5, 'Elsewhere_2020', -105, 39, -104, 40) as object), properties: { id: 5, name: 'Elsewhere_2020', url: 'https://evil.test/x/ept.json' } },
+    {
+      ...(square(5, 'Elsewhere_2020', -105, 39, -104, 40) as object),
+      properties: { id: 5, name: 'Elsewhere_2020', url: 'https://evil.test/x/ept.json' },
+    },
     square(6, '<img src=x onerror=alert(1)>', -105, 39, -104, 40),
   ],
 });
@@ -81,6 +108,10 @@ describe('isBucketUrl', () => {
     expect(isBucketUrl(`${BUCKET_URL}../x/ept.json`)).toBe(false);
     expect(isBucketUrl(`${BUCKET_URL}a/b/ept.json`)).toBe(false);
     expect(isBucketUrl('https://s3-us-west-2.amazonaws.com.evil.test/usgs-lidar-public/a/ept.json')).toBe(false);
+    // "." and ".." are plain characters to the pattern, but the browser resolves them as path steps.
+    expect(isBucketUrl(`${BUCKET_URL}../ept.json`)).toBe(false);
+    expect(isBucketUrl(`${BUCKET_URL}./ept.json`)).toBe(false);
+    expect(isBucketUrl(`${BUCKET_URL}.hidden/ept.json`)).toBe(false);
   });
 });
 
@@ -97,11 +128,199 @@ describe('projectsInView', () => {
         {
           type: 'Feature',
           properties: { id: 9, name: 'Tri_2020', url: `${BUCKET_URL}Tri_2020/ept.json` },
-          geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [0, 1], [0, 0]]] },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [0, 0],
+                [1, 0],
+                [0, 1],
+                [0, 0],
+              ],
+            ],
+          },
         },
       ],
     });
     expect(footprintIntersects(tri[0]!, boxLngLat(0.8, 0.8, 0.9, 0.9))).toBe(false);
     expect(footprintIntersects(tri[0]!, boxLngLat(0.1, 0.1, 0.2, 0.2))).toBe(true);
+  });
+});
+
+// --- Compact index format (scripts/build-catalog.mjs) ---------------------------
+
+const SCALE = 1e5;
+type LngLat = readonly [number, number];
+
+/** The ring encoding of scripts/build-catalog.mjs: grid integers, first point then deltas, no closing point. */
+function encodeRing(ring: readonly LngLat[]): number[] {
+  const pts = ring.map(([x, y]) => [Math.round(x * SCALE), Math.round(y * SCALE)] as const);
+  const last = pts.length - 1;
+  const open = pts[0]![0] === pts[last]![0] && pts[0]![1] === pts[last]![1] ? pts.slice(0, last) : pts;
+  const out: number[] = [];
+  let px = 0;
+  let py = 0;
+  for (const [x, y] of open) {
+    out.push(x - px, y - py);
+    px = x;
+    py = y;
+  }
+  return out;
+}
+
+interface TestProject {
+  readonly id: number;
+  readonly name: string;
+  readonly count: number;
+  /** Polygons of closed lng/lat rings: outer ring, then holes. */
+  readonly polygons: readonly (readonly (readonly LngLat[])[])[];
+}
+
+const compact = (ps: readonly TestProject[]): { format: number; scale: number; source: unknown; projects: unknown[] } => ({
+  format: CATALOG_FORMAT,
+  scale: SCALE,
+  source: { note: 'test' },
+  projects: ps.map((p) => [p.id, p.name, p.count, p.polygons.map((poly) => poly.map(encodeRing))]),
+});
+
+const geojson = (ps: readonly TestProject[]): unknown => ({
+  type: 'FeatureCollection',
+  features: ps.map((p) => ({
+    type: 'Feature',
+    properties: { id: p.id, name: p.name, url: `${BUCKET_URL}${p.name}/ept.json`, count: p.count },
+    geometry: { type: 'MultiPolygon', coordinates: p.polygons },
+  })),
+});
+
+const rect = (w: number, s: number, e: number, n: number): LngLat[] => [
+  [w, s],
+  [e, s],
+  [e, n],
+  [w, n],
+  [w, s],
+];
+
+/** A square with a hole, and an L-shaped second part. */
+const WITH_HOLE: TestProject = {
+  id: 7,
+  name: 'CO_Holes_2016',
+  count: 123,
+  polygons: [
+    [rect(-105.1, 39.6, -104.9, 39.8), rect(-105.02, 39.68, -104.98, 39.72)],
+    [
+      [
+        [-104.8, 39.6],
+        [-104.7, 39.6],
+        [-104.7, 39.65],
+        [-104.75, 39.65],
+        [-104.75, 39.7],
+        [-104.8, 39.7],
+        [-104.8, 39.6],
+      ],
+    ],
+  ],
+};
+
+describe('decodeCatalog', () => {
+  it('restores the closed rings, the URL and the properties exactly', () => {
+    const fc = decodeCatalog(compact([WITH_HOLE]));
+    expect(fc.features).toHaveLength(1);
+    const f = fc.features[0]!;
+    expect(f.properties).toEqual({ id: 7, name: 'CO_Holes_2016', url: `${BUCKET_URL}CO_Holes_2016/ept.json`, count: 123 });
+    expect(f.geometry.type).toBe('MultiPolygon');
+    // The same values as rounding to 5 decimals, which the GeoJSON index stored.
+    const round5 = (v: number): number => Math.round(v * SCALE) / SCALE;
+    expect(f.geometry.coordinates).toEqual(WITH_HOLE.polygons.map((poly) => poly.map((r) => r.map(([x, y]) => [round5(x), round5(y)]))));
+    for (const ring of f.geometry.coordinates.flat()) expect(ring[0]).toEqual(ring[ring.length - 1]);
+  });
+
+  it('gives the same catalog as the GeoJSON index', () => {
+    const ps = [WITH_HOLE, { id: 1, name: 'Old_2008', count: 5, polygons: [[rect(-105.3, 39.5, -104.85, 39.9)]] }];
+    expect(parseCatalog(decodeCatalog(compact(ps)))).toEqual(parseCatalog(geojson(ps)));
+  });
+
+  it('selects the same projects as the GeoJSON index for every view (no footprint changes)', () => {
+    // Deterministic pseudo-random footprints and views around Denver.
+    let seed = 42;
+    const rnd = (): number => (seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
+    const ps: TestProject[] = [];
+    for (let i = 0; i < 40; i++) {
+      const cx = -105 + rnd() - 0.5;
+      const cy = 39.7 + rnd() - 0.5;
+      const n = 5 + Math.floor(rnd() * 12);
+      const ring: LngLat[] = [];
+      for (let k = 0; k < n; k++) {
+        const a = (2 * Math.PI * k) / n;
+        const r = 0.05 + rnd() * 0.2;
+        ring.push([+(cx + r * Math.cos(a)).toFixed(5), +(cy + r * Math.sin(a)).toFixed(5)]);
+      }
+      ring.push(ring[0]!);
+      ps.push({ id: i, name: `P${i}_${2000 + (i % 20)}`, count: i, polygons: [[ring]] });
+    }
+    const a = parseCatalog(decodeCatalog(compact(ps)));
+    const b = parseCatalog(geojson(ps));
+    let hits = 0;
+    for (let v = 0; v < 500; v++) {
+      const w = -105.6 + rnd() * 1.2;
+      const s = 39.1 + rnd() * 1.2;
+      const size = 0.002 + rnd() * 0.3;
+      const view = boxLngLat(w, s, w + size, s + size);
+      const sel = projectsInView(a, view, 24).map((p) => p.id);
+      expect(sel).toEqual(projectsInView(b, view, 24).map((p) => p.id));
+      hits += sel.length;
+    }
+    expect(hits).toBeGreaterThan(100);
+  });
+
+  it('skips unsafe names and malformed rings, and keeps the rest', () => {
+    const doc = compact([WITH_HOLE]);
+    const ring = encodeRing(rect(-100, 40, -99.9, 40.1));
+    doc.projects.push(
+      [8, '..', 1, [[ring]]],
+      [9, '<img src=x onerror=alert(1)>', 1, [[ring]]],
+      [10, 'Odd_2020', 1, [[ring.slice(1)]]],
+      [11, 'Float_2020', 1, [[[...ring.slice(0, -1), 0.5]]]],
+      [12, 'Line_2020', 1, [[ring.slice(0, 4)]]],
+      [13, 'NoId_2020'],
+      ['14', 'StringId_2020', 1, [[ring]]],
+      [15, 'Huge_2020', 1, [[[1e12, 0, 1, 0, 0, 1]]]],
+      [16, 'BadHole_2020', 1, [[ring, [1, 2, 3]]]],
+      [17, 'NoCount_2020', null, [[ring]]],
+      'not a row',
+    );
+    const fc = decodeCatalog(doc);
+    expect(fc.features.map((f) => f.properties.name)).toEqual(['CO_Holes_2016', 'BadHole_2020', 'NoCount_2020']);
+    expect(fc.features[1]!.geometry.coordinates[0]).toHaveLength(1);
+    expect(fc.features[2]!.properties.count).toBe(0);
+  });
+
+  it('rejects an unknown format or scale', () => {
+    expect(() => decodeCatalog({ type: 'FeatureCollection', features: [] })).toThrow(/format/);
+    expect(() => decodeCatalog({ format: CATALOG_FORMAT + 1, scale: SCALE, projects: [] })).toThrow(/format/);
+    expect(() => decodeCatalog({ format: CATALOG_FORMAT, scale: 0, projects: [] })).toThrow(/scale/);
+    expect(() => decodeCatalog(null)).toThrow(/format/);
+  });
+
+  it('parseCatalog also skips the names "." and ".."', () => {
+    expect(parseCatalog(geojson([{ id: 1, name: '..', count: 1, polygons: [[rect(0, 0, 1, 1)]] }]))).toEqual([]);
+    expect(parseCatalog(geojson([{ id: 1, name: '.', count: 1, polygons: [[rect(0, 0, 1, 1)]] }]))).toEqual([]);
+  });
+});
+
+describe('public/catalog.json', () => {
+  const doc: unknown = JSON.parse(readFileSync(new URL('../../public/catalog.json', import.meta.url), 'utf8'));
+  const fc = decodeCatalog(doc);
+
+  it('decodes every project of the pinned source', () => {
+    const rows = (doc as { projects: unknown[] }).projects;
+    expect(fc.features.length).toBe(rows.length);
+    expect(fc.features.length).toBeGreaterThan(2000);
+    expect(parseCatalog(fc).length).toBe(rows.length);
+  });
+
+  it('agrees with the offline test fixture', () => {
+    const fixture = decodeCatalog(JSON.parse(readFileSync(new URL('../fixtures/catalog-denver.json', import.meta.url), 'utf8')));
+    const denver = fc.features.find((f) => f.properties.name === 'CO_Denver_2008');
+    expect(denver).toEqual(fixture.features[0]);
   });
 });
