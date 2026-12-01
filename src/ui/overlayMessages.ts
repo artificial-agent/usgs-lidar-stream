@@ -11,7 +11,8 @@ export type LngLatBox = readonly [number, number, number, number];
 export function overlayErrorMessage(kind: OverlayKind, fileName: string, err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err);
   if (kind === 'costmap') {
-    if (/is not supported/.test(raw)) return `Could not use ${fileName}: its map projection is not supported. Save it in latitude and longitude, Web Mercator or UTM.`;
+    if (/is not supported/.test(raw))
+      return `Could not use ${fileName}: its map projection is not supported. Save it in latitude and longitude, Web Mercator or UTM.`;
     if (/no valid cells/.test(raw)) return `Could not use ${fileName}: it has no valid values.`;
     return `Could not read ${fileName}: it is not a valid GeoTIFF file.`;
   }

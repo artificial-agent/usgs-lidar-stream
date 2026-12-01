@@ -30,7 +30,8 @@ describe('survey display names', () => {
     expect(surveyName('XX_Somewhere', null)).toEqual({ title: 'XX Somewhere', place: 'XX Somewhere', years: '' });
   });
   it('has no space inside the place name that could break a raw id', () => {
-    for (const id of ['USGS_LPC_MO_AR_Miss_Laud_UTM16_2014_LAS_2016', 'NC_HurricaneFlorence_5_2020']) expect(name(id)).not.toMatch(/_|\s{2}/);
+    for (const id of ['USGS_LPC_MO_AR_Miss_Laud_UTM16_2014_LAS_2016', 'NC_HurricaneFlorence_5_2020'])
+      expect(name(id)).not.toMatch(/_|\s{2}/);
   });
 });
 

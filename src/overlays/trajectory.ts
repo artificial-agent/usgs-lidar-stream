@@ -7,7 +7,6 @@ export interface Trajectory {
   readonly coords: Float64Array;
 }
 
-
 function lineFrom(coords: unknown): Float64Array | null {
   if (!Array.isArray(coords) || coords.length < 2) return null;
   const out = new Float64Array(coords.length * 2);
@@ -26,13 +25,14 @@ function lineFrom(coords: unknown): Float64Array | null {
  * line in file order.
  */
 export function extractTrajectories(json: unknown, fallbackName: string): Trajectory[] {
-  const features: unknown[] = isRecord(json) && json.type === 'FeatureCollection' && Array.isArray(json.features)
-    ? json.features
-    : isRecord(json) && json.type === 'Feature'
-      ? [json]
-      : isRecord(json) && typeof json.type === 'string'
-        ? [{ type: 'Feature', properties: {}, geometry: json }]
-        : [];
+  const features: unknown[] =
+    isRecord(json) && json.type === 'FeatureCollection' && Array.isArray(json.features)
+      ? json.features
+      : isRecord(json) && json.type === 'Feature'
+        ? [json]
+        : isRecord(json) && typeof json.type === 'string'
+          ? [{ type: 'Feature', properties: {}, geometry: json }]
+          : [];
   const out: Trajectory[] = [];
   const points: number[] = [];
   features.forEach((f, i) => {
@@ -48,7 +48,12 @@ export function extractTrajectories(json: unknown, fallbackName: string): Trajec
         const l = lineFrom(part);
         if (l) out.push({ name: `${name} part ${k + 1}`, coords: l });
       });
-    } else if (g.type === 'Point' && Array.isArray(g.coordinates) && typeof g.coordinates[0] === 'number' && typeof g.coordinates[1] === 'number') {
+    } else if (
+      g.type === 'Point' &&
+      Array.isArray(g.coordinates) &&
+      typeof g.coordinates[0] === 'number' &&
+      typeof g.coordinates[1] === 'number'
+    ) {
       points.push(g.coordinates[0], g.coordinates[1]);
     }
   });

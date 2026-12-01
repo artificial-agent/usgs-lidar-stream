@@ -8,7 +8,15 @@ import { decodeLaz } from '../../src/worker/lazDecode';
 const identity = { originX: 0, originY: 0, groundScale: 1 };
 
 function header(format: number, recordLength: number): LasHeader {
-  return { versionMajor: 1, versionMinor: 4, pointFormat: format, recordLength, pointCount: 2, scale: [0.01, 0.01, 0.01], offset: [100, 200, 10] };
+  return {
+    versionMajor: 1,
+    versionMinor: 4,
+    pointFormat: format,
+    recordLength,
+    pointCount: 2,
+    scale: [0.01, 0.01, 0.01],
+    offset: [100, 200, 10],
+  };
 }
 
 /** Two packed records with known values. */
@@ -33,7 +41,12 @@ function records(format: number, len: number): Uint8Array {
 }
 
 describe('extractPoints', () => {
-  for (const [format, len] of [[1, 28], [3, 34], [6, 30], [7, 36]] as const) {
+  for (const [format, len] of [
+    [1, 28],
+    [3, 34],
+    [6, 30],
+    [7, 36],
+  ] as const) {
     it(`reads format ${format}`, () => {
       const p = extractPoints(records(format, len), header(format, len), 2, identity);
       expect(Array.from(p.positions)).toEqual([101, 199.5, 10, 102, 199.5, 20]);

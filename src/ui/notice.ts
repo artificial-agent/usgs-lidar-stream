@@ -1,6 +1,7 @@
 /** The message over the map for the current state, or null. Pure. */
 
-export type CatalogState = { readonly status: 'loading' } | { readonly status: 'failed'; readonly message: string } | { readonly status: 'ready' };
+export type CatalogState =
+  { readonly status: 'loading' } | { readonly status: 'failed'; readonly message: string } | { readonly status: 'ready' };
 
 export interface NoticeInput {
   readonly catalog: CatalogState;
@@ -37,8 +38,10 @@ const notice = (text: string, action: NoticeAction | null = null, detail = ''): 
 export function viewNotice(s: NoticeInput): Notice | null {
   if (s.catalog.status === 'loading') return notice('Loading the list of surveys…');
   if (s.catalog.status === 'failed') return notice('The list of surveys did not load. Check the connection.', 'retry', s.catalog.message);
-  if (s.zoom < s.minZoom) return notice(s.footprints ? 'Zoom in to see the 3D points. Each outline is one survey.' : 'Zoom in to see the 3D points.', 'zoom-in');
+  if (s.zoom < s.minZoom)
+    return notice(s.footprints ? 'Zoom in to see the 3D points. Each outline is one survey.' : 'Zoom in to see the 3D points.', 'zoom-in');
   if (s.activeProjects === 0) return notice('No laser scan survey covers this place.', 'nearest');
-  if (s.pointsRendered === 0 && s.retryPending > 0 && s.inFlight === 0) return notice('The data server does not answer. The viewer tries again.');
+  if (s.pointsRendered === 0 && s.retryPending > 0 && s.inFlight === 0)
+    return notice('The data server does not answer. The viewer tries again.');
   return null;
 }

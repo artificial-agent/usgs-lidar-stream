@@ -72,7 +72,8 @@ function simplifyRing(ring) {
   // Split the ring at its farthest point from the start, so that DP works on two open lines.
   let far = 1;
   for (let k = 1; k < ring.length - 1; k++) {
-    if (Math.hypot(ring[k][0] - ring[0][0], ring[k][1] - ring[0][1]) > Math.hypot(ring[far][0] - ring[0][0], ring[far][1] - ring[0][1])) far = k;
+    if (Math.hypot(ring[k][0] - ring[0][0], ring[k][1] - ring[0][1]) > Math.hypot(ring[far][0] - ring[0][0], ring[far][1] - ring[0][1]))
+      far = k;
   }
   const a = simplifyLine(ring.slice(0, far + 1), TOLERANCE_DEG);
   const b = simplifyLine(ring.slice(far), TOLERANCE_DEG);
@@ -84,7 +85,13 @@ function simplifyRing(ring) {
 function simplifyPolygon(poly) {
   const outer = simplifyRing(poly[0]);
   if (!outer) return null;
-  return [outer, ...poly.slice(1).map(simplifyRing).filter((r) => r !== null)];
+  return [
+    outer,
+    ...poly
+      .slice(1)
+      .map(simplifyRing)
+      .filter((r) => r !== null),
+  ];
 }
 
 /** A closed ring of grid points as the first point followed by deltas, without the closing point. */
@@ -112,7 +119,15 @@ const projects = [];
 for (const f of src.features) {
   const p = f.properties ?? {};
   const g = f.geometry;
-  if (typeof p.name !== 'string' || typeof p.url !== 'string' || typeof p.id !== 'number' || !SAFE_NAME.test(p.name) || !SAFE_URL.test(p.url) || p.url !== `${BUCKET}${p.name}/ept.json` || !g) {
+  if (
+    typeof p.name !== 'string' ||
+    typeof p.url !== 'string' ||
+    typeof p.id !== 'number' ||
+    !SAFE_NAME.test(p.name) ||
+    !SAFE_URL.test(p.url) ||
+    p.url !== `${BUCKET}${p.name}/ept.json` ||
+    !g
+  ) {
     skipped++;
     continue;
   }
@@ -135,4 +150,6 @@ for (const f of src.features) {
 const doc = { format: FORMAT, scale: SCALE, source: { url: SOURCE, ref: REF, built: new Date().toISOString().slice(0, 10) }, projects };
 const text = JSON.stringify(doc);
 writeFileSync(OUT, text);
-console.log(`catalog: ${projects.length} projects, ${skipped} skipped, vertices ${vertsIn} -> ${vertsOut}, ${(text.length / 1e6).toFixed(2)} MB`);
+console.log(
+  `catalog: ${projects.length} projects, ${skipped} skipped, vertices ${vertsIn} -> ${vertsOut}, ${(text.length / 1e6).toFixed(2)} MB`,
+);

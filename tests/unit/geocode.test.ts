@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { GeocodeCache } from '../../src/geocode/cache';
-import { buildGeocodeUrl, MAX_PLACE_ZOOM, parseGeocodeResults, placeKindLabel, placeZoom, POSTCODE_ZOOM, usesCentre } from '../../src/geocode/geocode';
+import {
+  buildGeocodeUrl,
+  MAX_PLACE_ZOOM,
+  parseGeocodeResults,
+  placeKindLabel,
+  placeZoom,
+  POSTCODE_ZOOM,
+  usesCentre,
+} from '../../src/geocode/geocode';
 
 const params = (url: string): URLSearchParams => new URL(url).searchParams;
 
@@ -30,7 +38,13 @@ const sample = [
     display_name: 'Boulder, Boulder County, Colorado, United States',
     boundingbox: ['39.9569362', '40.0944658', '-105.3014509', '-105.1780988'],
   },
-  { lat: '39.75', lon: '-104.99', addresstype: 'postcode', display_name: '80202, Denver, Colorado, United States', boundingbox: ['39.5', '39.9', '-105.2', '-104.7'] },
+  {
+    lat: '39.75',
+    lon: '-104.99',
+    addresstype: 'postcode',
+    display_name: '80202, Denver, Colorado, United States',
+    boundingbox: ['39.5', '39.9', '-105.2', '-104.7'],
+  },
   { lat: 'x', lon: '-1' },
   null,
 ];

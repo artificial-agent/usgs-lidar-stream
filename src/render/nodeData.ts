@@ -1,4 +1,15 @@
-import { classesPresent, classFilterIndices, colorize, gather, intensityStretch, isLegacyScheme, PROJECT_PALETTE, type ClassScheme, type ColorMode, type IntensityStretch } from '../color/modes';
+import {
+  classesPresent,
+  classFilterIndices,
+  colorize,
+  gather,
+  intensityStretch,
+  isLegacyScheme,
+  PROJECT_PALETTE,
+  type ClassScheme,
+  type ColorMode,
+  type IntensityStretch,
+} from '../color/modes';
 import type { ColorLut } from '../color/colormap';
 import { applyShade } from '../color/shade';
 import type { Coverage, LoadedNode } from '../engine/engine';

@@ -10,7 +10,16 @@ import type { ShadedPoints } from '../las/points';
 import { selectNodes, type CameraState, type ProjectLod, type Selection } from '../lod/select';
 import { isTransient, TransientError, type FetchJson } from '../net/http';
 import { isBlocked, nextRetryAt, recordFailure, type FailureRecord } from '../net/retry';
-import { contributes, coverageFromTiles, coveredFraction, hideMask, maskHash, nodeSpacing, occupancyRes, type OccupancyTile } from '../overlap/occupancy';
+import {
+  contributes,
+  coverageFromTiles,
+  coveredFraction,
+  hideMask,
+  maskHash,
+  nodeSpacing,
+  occupancyRes,
+  type OccupancyTile,
+} from '../overlap/occupancy';
 import { AbortedError, type DecodeJob, type Decoder } from '../worker/pool';
 
 export interface EngineOptions {
@@ -135,7 +144,13 @@ const gk = (pid: number, key: string): string => `${pid}/${key}`;
 const message = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 export function placed(n: LoadedNode): PlacedPoints {
-  return { positions: n.points.positions, classification: n.points.classification, originX: n.originX, originY: n.originY, groundScale: n.groundScale };
+  return {
+    positions: n.points.positions,
+    classification: n.points.classification,
+    originX: n.originX,
+    originY: n.originY,
+    groundScale: n.groundScale,
+  };
 }
 
 /**
@@ -303,7 +318,15 @@ export class StreamEngine {
     for (const k of plan.cancel) this.inFlight.get(k)?.cancel();
     for (const k of plan.start) this.startNode(k);
 
-    for (const k of planEviction([...this.cache.values()].map((e) => ({ key: e.gkey, points: e.points.count, lastUsed: desiredSet.has(e.gkey) ? this.tick : e.lastUsed })), desiredSet, o.pointBudget)) {
+    for (const k of planEviction(
+      [...this.cache.values()].map((e) => ({
+        key: e.gkey,
+        points: e.points.count,
+        lastUsed: desiredSet.has(e.gkey) ? this.tick : e.lastUsed,
+      })),
+      desiredSet,
+      o.pointBudget,
+    )) {
       this.cache.delete(k);
     }
     const rendered: LoadedNode[] = [];
@@ -332,7 +355,13 @@ export class StreamEngine {
     s.nodesSkippedCovered = skipped;
     s.retryPending = retryPending;
     const waitsForHierarchy = sel.needHierarchy.some((n) => !this.failures.get(subtreeFailKey(n.projectId, n.key))?.permanent);
-    s.settled = this.inFlight.size === 0 && s.hierarchyInFlight === 0 && s.projectsLoading === 0 && plan.start.length === 0 && !waitsForHierarchy && retryPending === 0;
+    s.settled =
+      this.inFlight.size === 0 &&
+      s.hierarchyInFlight === 0 &&
+      s.projectsLoading === 0 &&
+      plan.start.length === 0 &&
+      !waitsForHierarchy &&
+      retryPending === 0;
     this.onChange();
   }
 
@@ -409,7 +438,8 @@ export class StreamEngine {
     const contributors: LoadedNode[] = [];
     for (const r of s.rivals) {
       for (const e of this.cachedByProject.get(r) ?? []) {
-        if (e.points.count > 0 && contributes(e.spacing, cell) && bboxIntersects([e.bounds[0], e.bounds[1], e.bounds[3], e.bounds[4]], box)) contributors.push(e);
+        if (e.points.count > 0 && contributes(e.spacing, cell) && bboxIntersects([e.bounds[0], e.bounds[1], e.bounds[3], e.bounds[4]], box))
+          contributors.push(e);
       }
     }
     const k = gk(pid, key);
@@ -422,7 +452,14 @@ export class StreamEngine {
     const hit = this.coverageCache.get(k);
     if (hit && hit.sig === sig) return hit;
     const res = occupancyRes(s.meta.span);
-    const mask = hideMask(coverageFromTiles(contributors.map((e) => e.tile), box, res), res);
+    const mask = hideMask(
+      coverageFromTiles(
+        contributors.map((e) => e.tile),
+        box,
+        res,
+      ),
+      res,
+    );
     const c: Coverage = { sig, maskHash: maskHash(mask), bbox: box, res, mask, fraction: coveredFraction(mask) };
     this.coverageCache.set(k, c);
     return c;
@@ -459,7 +496,9 @@ export class StreamEngine {
       }
       if (meta.dataType !== 'laszip') throw new Error(`dataType ${meta.dataType} is not supported`);
       if (meta.srsHorizontal !== '3857') throw new Error(`SRS ${String(meta.srsHorizontal)} is not EPSG:3857`);
-      const rivals = new Set(this.catalog.filter((q) => q.id !== p.id && compareProjects(q, p) < 0 && bboxIntersects(q.bbox, p.bbox)).map((q) => q.id));
+      const rivals = new Set(
+        this.catalog.filter((q) => q.id !== p.id && compareProjects(q, p) < 0 && bboxIntersects(q.bbox, p.bbox)).map((q) => q.id),
+      );
       this.projects.set(p.id, { status: 'ready', meta, hierarchy: root, subtreesLoading: new Set(), rivals });
       this.failures.delete(fk);
     } catch (e) {

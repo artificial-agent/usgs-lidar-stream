@@ -71,7 +71,8 @@ export interface BudgetInput {
 /** Reads the "Max points" field: clamps it to the allowed range and explains a correction. Pure. */
 export function readBudgetInput(raw: string): BudgetInput {
   const v = Number(raw);
-  if (raw.trim() === '' || !Number.isFinite(v) || v <= 0) return { millions: null, note: `Enter a number from ${BUDGET_MIN_M} to ${BUDGET_MAX_M}.` };
+  if (raw.trim() === '' || !Number.isFinite(v) || v <= 0)
+    return { millions: null, note: `Enter a number from ${BUDGET_MIN_M} to ${BUDGET_MAX_M}.` };
   const c = clampBudget(v);
   if (c > v) return { millions: c, note: `The minimum is ${BUDGET_MIN_M} million.` };
   if (c < v) return { millions: c, note: `The maximum is ${BUDGET_MAX_M} million.` };
@@ -190,7 +191,13 @@ export function setOverlayState(s: { readonly trajectory: string | null; readonl
 }
 
 /** A range input with its value shown in an <output>; `--fill` colors the track up to the thumb. */
-function bindRange(id: string, initial: number, format: (v: number) => string, onInput: (v: number) => void, event: 'input' | 'change' = 'input'): HTMLInputElement {
+function bindRange(
+  id: string,
+  initial: number,
+  format: (v: number) => string,
+  onInput: (v: number) => void,
+  event: 'input' | 'change' = 'input',
+): HTMLInputElement {
   const input = byId(id, HTMLInputElement);
   const out = document.getElementById(`${id}-value`);
   const show = (): void => {
@@ -232,14 +239,24 @@ export function bindControls(settings: Settings, h: ControlHandlers): void {
     h.changed();
   };
 
-  bindRange('point-size', settings.pointSize, (v) => `${v} px`, (v) => {
-    settings.pointSize = v;
-    h.changed();
-  });
-  bindRange('costmap-opacity', settings.costmapOpacity, (v) => `${Math.round(v * 100)}%`, (v) => {
-    settings.costmapOpacity = v;
-    h.changed();
-  });
+  bindRange(
+    'point-size',
+    settings.pointSize,
+    (v) => `${v} px`,
+    (v) => {
+      settings.pointSize = v;
+      h.changed();
+    },
+  );
+  bindRange(
+    'costmap-opacity',
+    settings.costmapOpacity,
+    (v) => `${Math.round(v * 100)}%`,
+    (v) => {
+      settings.costmapOpacity = v;
+      h.changed();
+    },
+  );
   // Right = more detail; the engine option is the mirror image. Changes go to the engine on release only.
   bindRange(
     'target-px',
@@ -290,7 +307,8 @@ export function bindControls(settings: Settings, h: ControlHandlers): void {
     const focused = document.activeElement === clear;
     h.clearOverlays();
     // The button turns itself off: the focus goes to "Load example" (or, while the example loads, to the section title), not back to the start of the page.
-    if (focused && clear.disabled) (sample.disabled ? byId('section-data', HTMLDetailsElement).querySelector('summary')! : sample).focus({ preventScroll: true });
+    if (focused && clear.disabled)
+      (sample.disabled ? byId('section-data', HTMLDetailsElement).querySelector('summary')! : sample).focus({ preventScroll: true });
   };
 
   // Help text for mouse or touch; a laptop with a touch screen can change between them.

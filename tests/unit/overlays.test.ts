@@ -14,8 +14,34 @@ describe('extractTrajectories', () => {
     const fc = {
       type: 'FeatureCollection',
       features: [
-        { type: 'Feature', properties: { name: 'run' }, geometry: { type: 'LineString', coordinates: [[0, 0], [1, 1]] } },
-        { type: 'Feature', properties: {}, geometry: { type: 'MultiLineString', coordinates: [[[0, 0], [0, 1]], [[2, 2], [3, 3]]] } },
+        {
+          type: 'Feature',
+          properties: { name: 'run' },
+          geometry: {
+            type: 'LineString',
+            coordinates: [
+              [0, 0],
+              [1, 1],
+            ],
+          },
+        },
+        {
+          type: 'Feature',
+          properties: {},
+          geometry: {
+            type: 'MultiLineString',
+            coordinates: [
+              [
+                [0, 0],
+                [0, 1],
+              ],
+              [
+                [2, 2],
+                [3, 3],
+              ],
+            ],
+          },
+        },
         { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [5, 5] } },
         { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [6, 6] } },
       ],
@@ -26,7 +52,18 @@ describe('extractTrajectories', () => {
     expect(trajectoriesBounds(t)).toEqual([0, 0, 6, 6]);
   });
   it('accepts a bare geometry and rejects junk', () => {
-    expect(extractTrajectories({ type: 'LineString', coordinates: [[0, 0], [1, 1]] }, 'g')).toHaveLength(1);
+    expect(
+      extractTrajectories(
+        {
+          type: 'LineString',
+          coordinates: [
+            [0, 0],
+            [1, 1],
+          ],
+        },
+        'g',
+      ),
+    ).toHaveLength(1);
     expect(extractTrajectories({ foo: 1 }, 'g')).toEqual([]);
     expect(extractTrajectories({ type: 'LineString', coordinates: [[0, 0]] }, 'g')).toEqual([]);
   });
@@ -43,7 +80,13 @@ describe('height grid and drape', () => {
     positions.set([x, y, x < 10 ? 100 : 200], i * 3);
   }
   // A tall non-ground point in a cell with ground: the ground mean wins.
-  const node = { positions: Float32Array.from([...positions, 0.5, 0.5, 900]), classification: Uint8Array.from([...classification, 5]), originX: 0, originY: 0, groundScale: 1 };
+  const node = {
+    positions: Float32Array.from([...positions, 0.5, 0.5, 900]),
+    classification: Uint8Array.from([...classification, 5]),
+    originX: 0,
+    originY: 0,
+    groundScale: 1,
+  };
   const grid = buildHeightGrid([node], [0, 0, 20, 20], 1);
 
   it('averages ground points per cell', () => {
@@ -105,7 +148,12 @@ describe('costmap colouring', () => {
 describe('costmapCells', () => {
   // 2 x 2 raster: top-left transparent, others opaque; corners lb, lt, rt, rb.
   const rgba = Uint8ClampedArray.from([0, 0, 0, 0, 10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255]);
-  const corners = [[0, 0], [0, 2], [2, 2], [2, 0]] as const;
+  const corners = [
+    [0, 0],
+    [0, 2],
+    [2, 2],
+    [2, 0],
+  ] as const;
   it('makes one closed, draped quad per opaque cell', () => {
     const m = costmapCells(rgba, 2, 2, corners, 256, (lng, lat) => lng + lat);
     expect(m.length).toBe(3);

@@ -61,7 +61,13 @@ test('searches a ZIP code and moves the camera there', async ({ page }) => {
       contentType: 'application/json',
       headers: { 'access-control-allow-origin': '*' },
       body: JSON.stringify([
-        { lat: '39.7525', lon: '-104.9995', addresstype: 'postcode', display_name: '80202, Denver, Colorado, United States', boundingbox: ['39.5', '39.9', '-105.2', '-104.7'] },
+        {
+          lat: '39.7525',
+          lon: '-104.9995',
+          addresstype: 'postcode',
+          display_name: '80202, Denver, Colorado, United States',
+          boundingbox: ['39.5', '39.9', '-105.2', '-104.7'],
+        },
       ]),
     });
   });

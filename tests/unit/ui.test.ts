@@ -6,7 +6,17 @@ import { heightText, legendClasses } from '../../src/ui/legend';
 import { viewNotice, type NoticeInput } from '../../src/ui/notice';
 import { formatLatLng, formatPointInfo, formatProjectInfo, tooltipPosition } from '../../src/ui/readout';
 import { metersPerPixel, scaleBar } from '../../src/ui/scale';
-import { clampBudget, formatHash, formatSearch, hasDebug, parseBudget, parseHash, parseUrlSettings, withBudget, type UrlSettings } from '../../src/ui/url';
+import {
+  clampBudget,
+  formatHash,
+  formatSearch,
+  hasDebug,
+  parseBudget,
+  parseHash,
+  parseUrlSettings,
+  withBudget,
+  type UrlSettings,
+} from '../../src/ui/url';
 
 describe('URL state', () => {
   it('round-trips the camera through the hash', () => {
@@ -58,7 +68,9 @@ describe('view settings in the URL', () => {
     expect(withBudget('?budget=5&debug', 20e6, 5e6)).toBe('?budget=20&debug');
     expect(withBudget('?budget=20&color=survey', 5e6, 5e6)).toBe('?color=survey');
     expect(withBudget('', 2.5e6, 5e6)).toBe('?budget=2.5');
-    expect(formatSearch('?budget=2&debug', { ...defaults, colorMode: 'project', shading: false }, defaults)).toBe('?budget=2&debug&color=survey&shading=0');
+    expect(formatSearch('?budget=2&debug', { ...defaults, colorMode: 'project', shading: false }, defaults)).toBe(
+      '?budget=2&debug&color=survey&shading=0',
+    );
     expect(formatSearch('?color=survey&shading=0', defaults, defaults)).toBe('');
   });
   it('round-trips all settings', () => {
@@ -83,13 +95,36 @@ describe('scale bar', () => {
 });
 
 describe('view notice', () => {
-  const base: NoticeInput = { catalog: { status: 'ready' }, zoom: 12, minZoom: 9, activeProjects: 2, pointsRendered: 10, retryPending: 0, inFlight: 0, footprints: true };
+  const base: NoticeInput = {
+    catalog: { status: 'ready' },
+    zoom: 12,
+    minZoom: 9,
+    activeProjects: 2,
+    pointsRendered: 10,
+    retryPending: 0,
+    inFlight: 0,
+    footprints: true,
+  };
   it('explains each empty state and offers the next step', () => {
-    expect(viewNotice({ ...base, catalog: { status: 'loading' } })).toEqual({ text: 'Loading the list of surveys…', action: null, detail: '' });
-    expect(viewNotice({ ...base, catalog: { status: 'failed', message: 'HTTP 503' } })).toEqual({ text: 'The list of surveys did not load. Check the connection.', action: 'retry', detail: 'HTTP 503' });
-    expect(viewNotice({ ...base, zoom: 5 })).toMatchObject({ text: 'Zoom in to see the 3D points. Each outline is one survey.', action: 'zoom-in' });
+    expect(viewNotice({ ...base, catalog: { status: 'loading' } })).toEqual({
+      text: 'Loading the list of surveys…',
+      action: null,
+      detail: '',
+    });
+    expect(viewNotice({ ...base, catalog: { status: 'failed', message: 'HTTP 503' } })).toEqual({
+      text: 'The list of surveys did not load. Check the connection.',
+      action: 'retry',
+      detail: 'HTTP 503',
+    });
+    expect(viewNotice({ ...base, zoom: 5 })).toMatchObject({
+      text: 'Zoom in to see the 3D points. Each outline is one survey.',
+      action: 'zoom-in',
+    });
     expect(viewNotice({ ...base, zoom: 5, footprints: false })!.text).toBe('Zoom in to see the 3D points.');
-    expect(viewNotice({ ...base, activeProjects: 0 })).toMatchObject({ text: 'No laser scan survey covers this place.', action: 'nearest' });
+    expect(viewNotice({ ...base, activeProjects: 0 })).toMatchObject({
+      text: 'No laser scan survey covers this place.',
+      action: 'nearest',
+    });
     expect(viewNotice({ ...base, pointsRendered: 0, retryPending: 3 })!.text).toContain('tries again');
     expect(viewNotice(base)).toBeNull();
   });
@@ -115,11 +150,18 @@ describe('readout', () => {
       { text: '39.00000 N, 105.00000 W', kind: 'muted' },
     ]);
     // Just below sea level: no minus sign on a rounded zero.
-    expect(formatPointInfo({ lng: 0, lat: 0, z: -0.04, className: 'Water', survey: 'X', year: null })[0]!.text).toBe('Height above sea level: 0.0 m (0 ft)');
+    expect(formatPointInfo({ lng: 0, lat: 0, z: -0.04, className: 'Water', survey: 'X', year: null })[0]!.text).toBe(
+      'Height above sea level: 0.0 m (0 ft)',
+    );
   });
   it('formats a survey with its point count in words, without the raw survey id', () => {
     const lines = formatProjectInfo('USGS_LPC_CO_SoPlatteRiver_Lot5_2013_LAS_2015', 2013, 33_711_288_742, 'Click to go there.');
-    expect(lines.map((l) => l.text)).toEqual(['CO South Platte River Lot 5, 2013', 'Surveyed in 2013', '33.7 billion points', 'Click to go there.']);
+    expect(lines.map((l) => l.text)).toEqual([
+      'CO South Platte River Lot 5, 2013',
+      'Surveyed in 2013',
+      '33.7 billion points',
+      'Click to go there.',
+    ]);
     expect(formatProjectInfo('CO_X_2010', 2010, 829_412, null)[2]!.text).toBe('829,000 points');
     expect(formatProjectInfo('CO_X', null, 0, null).map((l) => l.text)).toEqual(['CO X', 'Survey year not known', 'Point count not known']);
   });
@@ -133,7 +175,8 @@ describe('readout', () => {
   it('keeps the tooltip clear of the settings panel', () => {
     // The desktop panel: 280 px wide at the top right of a 1280 x 800 screen.
     const panel = { left: 992, top: 8, right: 1272, bottom: 534 };
-    const overlaps = ([l, t]: [number, number], w: number, h: number): boolean => l < panel.right && l + w > panel.left && t < panel.bottom && t + h > panel.top;
+    const overlaps = ([l, t]: [number, number], w: number, h: number): boolean =>
+      l < panel.right && l + w > panel.left && t < panel.bottom && t + h > panel.top;
     // Far from the panel: the usual place, below right of the pointer.
     expect(tooltipPosition(100, 100, 200, 80, 1280, 800, panel)).toEqual([114, 114]);
     // Left of the panel: the tooltip flips to the left of the pointer.
@@ -229,7 +272,10 @@ describe('status line', () => {
   const base: StatusInput = { pointsRendered: 0, surveys: 0, loading: 0, retryPending: 0, noticeShown: false };
   it('says what loads, in plain words, and never "complete" without points', () => {
     expect(viewStatus({ ...base, loading: 3 })).toEqual({ state: 'loading', text: 'Loading points…' });
-    expect(viewStatus({ ...base, pointsRendered: 1_234_567, surveys: 3, loading: 2 })).toEqual({ state: 'updating', text: '1.2 million points from 3 surveys' });
+    expect(viewStatus({ ...base, pointsRendered: 1_234_567, surveys: 3, loading: 2 })).toEqual({
+      state: 'updating',
+      text: '1.2 million points from 3 surveys',
+    });
     expect(viewStatus({ ...base, pointsRendered: 27_926, surveys: 1 })).toEqual({ state: 'ready', text: '27,900 points from 1 survey' });
     expect(viewStatus({ ...base, retryPending: 4 }).text).toBe('Waiting for the data server…');
     expect(viewStatus({ ...base, pointsRendered: 10, surveys: 1, retryPending: 2 }).state).toBe('retry');
@@ -239,7 +285,9 @@ describe('status line', () => {
     expect(viewStatus({ ...base, pointsRendered: 10, surveys: 1, noticeShown: true })).toEqual({ state: 'hidden', text: '' });
   });
   it('gives screen readers one message per state, and none while more points arrive', () => {
-    expect(statusAnnouncement({ state: 'ready', text: '5.0 million points from 3 surveys' })).toBe('Loaded 5.0 million points from 3 surveys.');
+    expect(statusAnnouncement({ state: 'ready', text: '5.0 million points from 3 surveys' })).toBe(
+      'Loaded 5.0 million points from 3 surveys.',
+    );
     expect(statusAnnouncement({ state: 'updating', text: 'x' })).toBe('');
     expect(statusAnnouncement({ state: 'hidden', text: '' })).toBe('');
     expect(statusAnnouncement({ state: 'loading', text: 'Loading points…' })).toBe('Loading points.');

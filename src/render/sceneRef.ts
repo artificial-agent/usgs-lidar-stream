@@ -23,7 +23,14 @@ export class SceneReference {
    * @param centre view centre in EPSG:3857
    * @param radius EPSG:3857 metres around the centre for the colour range
    */
-  update(nodes: readonly LoadedNode[], shown: ShownPositions, centre: readonly [number, number], zoom: number, radius: number, now: number): SceneRefChange {
+  update(
+    nodes: readonly LoadedNode[],
+    shown: ShownPositions,
+    centre: readonly [number, number],
+    zoom: number,
+    radius: number,
+    now: number,
+  ): SceneRefChange {
     if (nodes.length === 0) {
       const had = this.zRange !== null;
       this.zRange = null;

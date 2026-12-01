@@ -35,7 +35,11 @@ export function stepZoom(zoom: number, step: 1 | -1): number {
  * Zoom buttons, a compass (click: north up), a 2D / 3D switch (top-down or
  * tilted view) and a scale bar for the view centre.
  */
-export function bindMapControls(e: MapControlElements, getView: () => MapViewState, jumpTo: (vs: MapViewState) => void): (vs: MapViewState) => void {
+export function bindMapControls(
+  e: MapControlElements,
+  getView: () => MapViewState,
+  jumpTo: (vs: MapViewState) => void,
+): (vs: MapViewState) => void {
   e.zoomIn.onclick = () => {
     const vs = getView();
     jumpTo({ ...vs, zoom: stepZoom(vs.zoom, 1) });
@@ -63,7 +67,7 @@ export function bindMapControls(e: MapControlElements, getView: () => MapViewSta
     if (key === last) return;
     last = key;
     e.needle.style.transform = `rotate(${-bearing}deg)`;
-    const north = Math.abs(((bearing % 360) + 540) % 360 - 180) > 179.5;
+    const north = Math.abs((((bearing % 360) + 540) % 360) - 180) > 179.5;
     e.compass.title = north ? 'North is up' : 'Turn the map to north up';
     e.flat.setAttribute('aria-pressed', String(flat));
     e.tilted.setAttribute('aria-pressed', String(!flat));

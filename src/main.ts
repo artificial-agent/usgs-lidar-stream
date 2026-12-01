@@ -23,14 +23,39 @@ import { NodeRenderCache, type NodeStyle } from './render/nodeData';
 import { NODE_LAYER_PREFIX, nodeLayer, type NodeRenderData } from './render/pointLayer';
 import { SceneReference } from './render/sceneRef';
 import { createMapDeckView, supportsWebGL2 } from './render/view';
-import { bindControls, DEFAULT_SETTINGS, foldPanelOnPhone, setFileMessage, setOverlayState, setOverview, type Settings } from './ui/controls';
+import {
+  bindControls,
+  DEFAULT_SETTINGS,
+  foldPanelOnPhone,
+  setFileMessage,
+  setOverlayState,
+  setOverview,
+  type Settings,
+} from './ui/controls';
 import { byId, el } from './ui/dom';
 import { formatHud, statusAnnouncement, viewStatus, type StatusState } from './ui/hud';
 import { bindIntro } from './ui/intro';
-import { legendClasses, legendKey, renderCostLegend, renderLegend, type LegendClass, type LegendInput, type RgbCoverage } from './ui/legend';
+import {
+  legendClasses,
+  legendKey,
+  renderCostLegend,
+  renderLegend,
+  type LegendClass,
+  type LegendInput,
+  type RgbCoverage,
+} from './ui/legend';
 import { bindMapControls } from './ui/mapControls';
 import { NOTICE_ACTION_LABEL, viewNotice, type CatalogState, type Notice, type NoticeAction } from './ui/notice';
-import { boxOfCorners, noLinesMessage, outsideAllSurveys, outsideMessage, overlayErrorMessage, READER_FAILED, type LngLatBox, type OverlayKind } from './ui/overlayMessages';
+import {
+  boxOfCorners,
+  noLinesMessage,
+  outsideAllSurveys,
+  outsideMessage,
+  overlayErrorMessage,
+  READER_FAILED,
+  type LngLatBox,
+  type OverlayKind,
+} from './ui/overlayMessages';
 import { formatPointInfo, formatProjectInfo, tooltipPosition, type ReadoutLine } from './ui/readout';
 import { bindSearch } from './ui/search';
 import { formatHash, formatSearch, hasDebug, parseBudget, parseHash, parseUrlSettings, withBudget } from './ui/url';
@@ -55,13 +80,22 @@ export interface AppStats {
 declare global {
   interface Window {
     /** Diagnostics; present in development and with `?debug`. */
-    __lidar?: { stats: AppStats; jumpTo(vs: MapViewState): void; navigateTo(vs: MapViewState, o?: NavigateOptions): void; loadSampleOverlays(): Promise<void> };
+    __lidar?: {
+      stats: AppStats;
+      jumpTo(vs: MapViewState): void;
+      navigateTo(vs: MapViewState, o?: NavigateOptions): void;
+      loadSampleOverlays(): Promise<void>;
+    };
   }
 }
 
 const debug = hasDebug(location.search);
 // The view settings of a shared link (?color=surface&shading=0...) apply before bindControls shows them.
-const settings: Settings = { ...DEFAULT_SETTINGS, ...parseUrlSettings(location.search), budget: parseBudget(location.search) ?? DEFAULT_SETTINGS.budget };
+const settings: Settings = {
+  ...DEFAULT_SETTINGS,
+  ...parseUrlSettings(location.search),
+  budget: parseBudget(location.search) ?? DEFAULT_SETTINGS.budget,
+};
 const minZoom = DEFAULT_ENGINE_OPTIONS.minZoom;
 /** Zoom of a "zoom in" or "go to a survey" jump: close enough for detail, wide enough for context. */
 const EXPLORE_ZOOM = 12;
@@ -98,7 +132,11 @@ if (!supportsWebGL2()) {
   box.append(
     el('p', 'app', 'LiDAR Explorer'),
     el('h2', '', 'The map cannot start'),
-    el('p', '', 'This viewer needs WebGL 2, which is off or not supported in this browser. Turn on hardware acceleration or try another browser.'),
+    el(
+      'p',
+      '',
+      'This viewer needs WebGL 2, which is off or not supported in this browser. Turn on hardware acceleration or try another browser.',
+    ),
     more,
   );
   document.body.append(box);
@@ -145,7 +183,11 @@ const layerCache = new Map<string, { layer: Layer; data: NodeRenderData; key: st
 let shownLayers: readonly Layer[] = [];
 const elevationLut = buildElevationLut();
 const yearLut = buildYearLut();
-const classLuts: Readonly<Record<ClassScheme, Uint8Array>> = { 'usgs-2012': buildClassificationLut('usgs-2012'), 'usgs-2014': buildClassificationLut('usgs-2014'), asprs: buildClassificationLut('asprs') };
+const classLuts: Readonly<Record<ClassScheme, Uint8Array>> = {
+  'usgs-2012': buildClassificationLut('usgs-2012'),
+  'usgs-2014': buildClassificationLut('usgs-2014'),
+  asprs: buildClassificationLut('asprs'),
+};
 const costLut = buildMagmaLut();
 
 const view = createMapDeckView({
@@ -158,7 +200,10 @@ const view = createMapDeckView({
   onBasemapError: (m) => addError(m),
 });
 
-const pool = new DecodePool(workerCount(navigator.hardwareConcurrency), () => new Worker(new URL('./worker/decode.worker.ts', import.meta.url), { type: 'module' }));
+const pool = new DecodePool(
+  workerCount(navigator.hardwareConcurrency),
+  () => new Worker(new URL('./worker/decode.worker.ts', import.meta.url), { type: 'module' }),
+);
 
 function addError(m: string): void {
   appErrors.push(m);
@@ -278,7 +323,13 @@ function writeSettings(): void {
 function surveyView(p: ProjectEntry, at: readonly [number, number]): MapViewState {
   const [w, s] = mercatorToLngLat(p.bbox[0], p.bbox[1]);
   const [e, n] = mercatorToLngLat(p.bbox[2], p.bbox[3]);
-  const fit = new WebMercatorViewport({ width: dom.deck.clientWidth || 1, height: dom.deck.clientHeight || 1 }).fitBounds([[w, s], [e, n]], { padding: 40 });
+  const fit = new WebMercatorViewport({ width: dom.deck.clientWidth || 1, height: dom.deck.clientHeight || 1 }).fitBounds(
+    [
+      [w, s],
+      [e, n],
+    ],
+    { padding: 40 },
+  );
   if (fit.zoom >= minZoom) return { longitude: fit.longitude, latitude: fit.latitude, zoom: Math.min(16, fit.zoom), pitch: 0, bearing: 0 };
   return { longitude: at[0], latitude: at[1], zoom: EXPLORE_ZOOM, pitch: 45, bearing: 0 };
 }
@@ -372,20 +423,37 @@ function render(): void {
 
   const now = performance.now();
   const shown = (n: LoadedNode): Float32Array | null => renderCache.peek(n.gkey)?.data.attributes.getPosition.value ?? null;
-  const change = scene.update(nodes, shown, lngLatToMercator(viewState.longitude, viewState.latitude), viewState.zoom, 0.6 * Math.max(vp.width, vp.height) * mercatorPerPixel(), now);
+  const change = scene.update(
+    nodes,
+    shown,
+    lngLatToMercator(viewState.longitude, viewState.latitude),
+    viewState.zoom,
+    0.6 * Math.max(vp.width, vp.height) * mercatorPerPixel(),
+    now,
+  );
   if (change.zShift) setTimeout(pushView, 0);
   if (change.zRange) updateLegend();
   overlays.update(nodes, now);
 
   const sel = engine?.selection;
-  const size = settings.adaptiveSize && sel ? adaptivePointSize(sel, settings.targetPx, settings.pointSize, settings.pointSize * 4) : settings.pointSize;
+  const size =
+    settings.adaptiveSize && sel
+      ? adaptivePointSize(sel, settings.targetPx, settings.pointSize, settings.pointSize * 4)
+      : settings.pointSize;
   const zRange = scene.zRange ?? [0, 1];
   const pointLayers = nodes.map((n, i) => {
     const r = renders[i]!;
     const key = `${size}|${scene.zShift}|${r.gpuElevation ? zRange.join() : ''}`;
     const hit = layerCache.get(n.gkey);
     if (hit && hit.data === r.data && hit.key === key) return hit.layer;
-    const layer = nodeLayer({ gkey: n.gkey, origin: n.originLngLat, data: r.data, pointSize: size, zShift: scene.zShift, elevation: { elevationRange: zRange, elevationColor: r.gpuElevation } });
+    const layer = nodeLayer({
+      gkey: n.gkey,
+      origin: n.originLngLat,
+      data: r.data,
+      pointSize: size,
+      zShift: scene.zShift,
+      elevation: { elevationRange: zRange, elevationColor: r.gpuElevation },
+    });
     layerCache.set(n.gkey, { layer, data: r.data, key });
     return layer;
   });
@@ -395,7 +463,12 @@ function render(): void {
   if (!settings.footprints) footprints?.forget();
   const fp =
     footprints && settings.footprints
-      ? footprints.layers({ viewport: vp, viewBbox: viewBboxMercator(vp), active: new Set(engine?.stats.activeProjects ?? []), streaming: viewState.zoom >= minZoom })
+      ? footprints.layers({
+          viewport: vp,
+          viewBbox: viewBboxMercator(vp),
+          active: new Set(engine?.stats.activeProjects ?? []),
+          streaming: viewState.zoom >= minZoom,
+        })
       : [];
   const layers = [...fp, ...pointLayers, ...overlays.layers(scene.zShift, settings.costmapOpacity)];
   // deck.gl draws the whole scene again for each new layer list; the same layers in a new list are no change.
@@ -574,7 +647,8 @@ function hudText(): string {
   let pointBytes = 0;
   for (const n of engine?.renderedNodes ?? []) {
     const p = n.points;
-    pointBytes += p.positions.byteLength + p.intensity.byteLength + p.classification.byteLength + p.shade.byteLength + (p.rgb?.byteLength ?? 0);
+    pointBytes +=
+      p.positions.byteLength + p.intensity.byteLength + p.classification.byteLength + p.shade.byteLength + (p.rgb?.byteLength ?? 0);
   }
   return formatHud({
     pointsRendered: s?.pointsRendered ?? 0,
@@ -611,7 +685,15 @@ function showReadout(lines: readonly ReadoutLine[] | null, x = 0, y = 0): void {
   const box = dom.deck.getBoundingClientRect();
   const panel = dom.panel.getBoundingClientRect();
   const avoid = panel.width > 0 ? panel : null;
-  const [left, top] = tooltipPosition(box.left + x, box.top + y, dom.readout.offsetWidth, dom.readout.offsetHeight, window.innerWidth, window.innerHeight, avoid);
+  const [left, top] = tooltipPosition(
+    box.left + x,
+    box.top + y,
+    dom.readout.offsetWidth,
+    dom.readout.offsetHeight,
+    window.innerWidth,
+    window.innerHeight,
+    avoid,
+  );
   dom.readout.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
 }
 // A lifted finger also "leaves": only a mouse or a pen that leaves the map hides the readout.
@@ -641,7 +723,8 @@ function readoutOf(info: PickingInfo, hint: string | null): ReadoutLine[] | null
     });
   }
   const f = info.object as Partial<FootprintFeature> | undefined;
-  if (id === 'footprints' && f?.properties?.name) return formatProjectInfo(f.properties.name, f.properties.year ?? null, f.properties.count ?? 0, hint);
+  if (id === 'footprints' && f?.properties?.name)
+    return formatProjectInfo(f.properties.name, f.properties.year ?? null, f.properties.count ?? 0, hint);
   return null;
 }
 
@@ -661,7 +744,9 @@ function onClick(info: PickingInfo | null, x: number, y: number): void {
   const f = info?.object as Partial<FootprintFeature> | undefined;
   const p = info?.layer?.id === 'footprints' && f?.properties?.name ? byName.get(f.properties.name) : undefined;
   if (p) {
-    const at = info?.coordinate ? ([info.coordinate[0]!, info.coordinate[1]!] as const) : mercatorToLngLat((p.bbox[0] + p.bbox[2]) / 2, (p.bbox[1] + p.bbox[3]) / 2);
+    const at = info?.coordinate
+      ? ([info.coordinate[0]!, info.coordinate[1]!] as const)
+      : mercatorToLngLat((p.bbox[0] + p.bbox[2]) / 2, (p.bbox[1] + p.bbox[3]) / 2);
     goToView(surveyView(p, at));
     return;
   }
@@ -696,7 +781,15 @@ function overlayError(kind: OverlayKind, text: string, e?: unknown): void {
 
 /** Warns when no survey covers the overlay: then it has no 3D ground. Skipped until the survey index loads. */
 function warnOutsideSurveys(kind: OverlayKind, name: string, box: LngLatBox | null): void {
-  if (box && catalog.length > 0 && outsideAllSurveys(box, catalog.map((p) => p.bbox))) setFileMessage(kind, { text: outsideMessage(kind, name), level: 'warn' });
+  if (
+    box &&
+    catalog.length > 0 &&
+    outsideAllSurveys(
+      box,
+      catalog.map((p) => p.bbox),
+    )
+  )
+    setFileMessage(kind, { text: outsideMessage(kind, name), level: 'warn' });
 }
 
 /** Loads a GPS track; true when it loaded. With `fly`, the camera goes to it. */
@@ -726,9 +819,18 @@ async function setTrajectories(name: string, text: string, fly: boolean): Promis
   const b = overlays.trajectoryBounds();
   warnOutsideSurveys('trajectory', name, b);
   if (fly && b) {
-    const vp = viewport().fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: 80 });
+    const vp = viewport().fitBounds(
+      [
+        [b[0], b[1]],
+        [b[2], b[3]],
+      ],
+      { padding: 80 },
+    );
     placeSearch.clear();
-    navigateTo({ longitude: vp.longitude, latitude: vp.latitude, zoom: Math.min(17, vp.zoom), pitch: 50, bearing: 0 }, { push: true, animate: true });
+    navigateTo(
+      { longitude: vp.longitude, latitude: vp.latitude, zoom: Math.min(17, vp.zoom), pitch: 50, bearing: 0 },
+      { push: true, animate: true },
+    );
   }
   return true;
 }
@@ -778,7 +880,13 @@ function goToPlace(p: Place): void {
   let latitude = p.lat;
   let fit = NaN;
   if (!usesCentre(p)) {
-    const vp = viewport().fitBounds([[p.bbox[0], p.bbox[1]], [p.bbox[2], p.bbox[3]]], { padding: 40 });
+    const vp = viewport().fitBounds(
+      [
+        [p.bbox[0], p.bbox[1]],
+        [p.bbox[2], p.bbox[3]],
+      ],
+      { padding: 40 },
+    );
     longitude = vp.longitude;
     latitude = vp.latitude;
     fit = vp.zoom;
@@ -790,7 +898,10 @@ function goToPlace(p: Place): void {
   foldPanelOnPhone();
 }
 
-const placeSearch = bindSearch({ form: byId('search', HTMLFormElement), input: byId('search-input', HTMLInputElement), results: byId('search-results', HTMLDivElement) }, goToPlace);
+const placeSearch = bindSearch(
+  { form: byId('search', HTMLFormElement), input: byId('search-input', HTMLInputElement), results: byId('search-results', HTMLDivElement) },
+  goToPlace,
+);
 bindControls(settings, {
   changed: () => {
     updateLegend();

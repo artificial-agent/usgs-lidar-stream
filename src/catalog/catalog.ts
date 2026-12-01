@@ -51,7 +51,6 @@ export function compareProjects(a: Pick<ProjectEntry, 'year' | 'name'>, b: Pick<
   return a.name < b.name ? 1 : a.name > b.name ? -1 : 0;
 }
 
-
 function toRing(coords: unknown): Float64Array | null {
   if (!Array.isArray(coords) || coords.length < 3) return null;
   const out = new Float64Array(coords.length * 2);
@@ -138,7 +137,10 @@ export function decodeCatalog(json: unknown): { readonly type: 'FeatureCollectio
       if (!Array.isArray(poly)) continue;
       const outer = decodeRing(poly[0], scale);
       if (!outer) continue;
-      const holes = poly.slice(1).map((r) => decodeRing(r, scale)).filter((r): r is number[][] => r !== null);
+      const holes = poly
+        .slice(1)
+        .map((r) => decodeRing(r, scale))
+        .filter((r): r is number[][] => r !== null);
       coordinates.push([outer, ...holes]);
     }
     if (coordinates.length === 0) continue;

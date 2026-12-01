@@ -9,7 +9,7 @@ import proj4 from 'proj4';
 
 const utm = '+proj=utm +zone=13 +datum=WGS84 +units=m +no_defs';
 const toUtm = proj4('EPSG:4326', utm);
-const center = [-105.2300, 39.2600];
+const center = [-105.23, 39.26];
 const [cx, cy] = toUtm.forward(center);
 
 // Track: a meandering line with a few switchbacks, 1 vertex every 10 m.
@@ -25,7 +25,9 @@ writeFileSync(
   'public/samples/trajectory.geojson',
   JSON.stringify({
     type: 'FeatureCollection',
-    features: [{ type: 'Feature', properties: { name: 'Sample track (synthetic)' }, geometry: { type: 'LineString', coordinates: coords } }],
+    features: [
+      { type: 'Feature', properties: { name: 'Sample track (synthetic)' }, geometry: { type: 'LineString', coordinates: coords } },
+    ],
   }),
 );
 
@@ -40,7 +42,11 @@ for (let r = 0; r < height; r++) {
   for (let c = 0; c < width; c++) {
     const u = c / width;
     const v = r / height;
-    let cost = 0.5 + 0.25 * Math.sin(u * 9.1 + 1.3) * Math.cos(v * 7.7 - 0.4) + 0.15 * Math.sin((u + v) * 23.0) + 0.1 * Math.cos(u * 41.0 - v * 17.0);
+    let cost =
+      0.5 +
+      0.25 * Math.sin(u * 9.1 + 1.3) * Math.cos(v * 7.7 - 0.4) +
+      0.15 * Math.sin((u + v) * 23.0) +
+      0.1 * Math.cos(u * 41.0 - v * 17.0);
     cost = Math.max(0, Math.min(1, cost));
     // A nodata hole, to show transparency.
     if ((u - 0.8) ** 2 + (v - 0.2) ** 2 < 0.004) cost = -9999;

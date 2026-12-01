@@ -205,7 +205,11 @@ export class OverlayController {
     if (this.costmapData?.mesh !== m) {
       this.costmapData = {
         mesh: m,
-        data: { length: m.length, startIndices: m.startIndices, attributes: { getPolygon: { value: m.positions, size: 3 }, getFillColor: { value: m.colors, size: 4, normalized: true } } },
+        data: {
+          length: m.length,
+          startIndices: m.startIndices,
+          attributes: { getPolygon: { value: m.positions, size: 3 }, getFillColor: { value: m.colors, size: 4, normalized: true } },
+        },
       };
     }
     const layer = new SolidPolygonLayer({

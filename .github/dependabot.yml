@@ -10,11 +10,11 @@ updates:
       # .github/workflows/ci.yml and scripts/docker.sh, so it gets its own pull request.
       playwright:
         patterns:
-          - "@playwright/test"
+          - '@playwright/test'
       # Minor and patch updates in one pull request. Major updates come one by one.
       npm-minor-and-patch:
         patterns:
-          - "*"
+          - '*'
         update-types:
           - minor
           - patch
@@ -25,4 +25,4 @@ updates:
     groups:
       github-actions:
         patterns:
-          - "*"
+          - '*'

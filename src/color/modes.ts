@@ -88,7 +88,10 @@ export function isLegacyScheme(s: ClassScheme): boolean {
 
 /** Name and colour of a class code in a scheme. */
 export function classInfo(code: number, scheme: ClassScheme): ClassInfo {
-  return SCHEME_CLASSES[scheme].find((c) => c.code === code) ?? ASPRS_CLASSES.find((c) => c.code === code) ?? { code, name: 'Other', rgb: [170, 170, 170] };
+  return (
+    SCHEME_CLASSES[scheme].find((c) => c.code === code) ??
+    ASPRS_CLASSES.find((c) => c.code === code) ?? { code, name: 'Other', rgb: [170, 170, 170] }
+  );
 }
 
 /** 256-entry class colour table of a scheme. */

@@ -58,7 +58,8 @@ describe('survey year colours', () => {
     for (let k = 0; k < 256; k += 5) {
       const y = years.subarray(k * 3, k * 3 + 3);
       let nearest = Infinity;
-      for (let j = 0; j < 256; j++) nearest = Math.min(nearest, Math.hypot(y[0]! - height[j * 3]!, y[1]! - height[j * 3 + 1]!, y[2]! - height[j * 3 + 2]!));
+      for (let j = 0; j < 256; j++)
+        nearest = Math.min(nearest, Math.hypot(y[0]! - height[j * 3]!, y[1]! - height[j * 3 + 1]!, y[2]! - height[j * 3 + 2]!));
       expect(nearest).toBeGreaterThan(60);
     }
   });

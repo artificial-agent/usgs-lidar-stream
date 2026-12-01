@@ -60,7 +60,13 @@ function samplesNear(nodes: readonly PlacedPoints[], x: number, y: number, radiu
  * points within `radius` EPSG:3857 metres, or the 10 % z quantile of all points there
  * when no ground class exists. Null when no point is near.
  */
-export function groundElevationNear(nodes: readonly PlacedPoints[], x: number, y: number, radius: number, maxSamples = 200_000): number | null {
+export function groundElevationNear(
+  nodes: readonly PlacedPoints[],
+  x: number,
+  y: number,
+  radius: number,
+  maxSamples = 200_000,
+): number | null {
   const s = samplesNear(nodes, x, y, radius, maxSamples);
   if (s.ground.length >= 10) return quantilesOf(s.ground, 0.5, 0.5)[0];
   if (s.all.length > 0) return quantilesOf(s.all, 0.1, 0.1)[0];
@@ -88,7 +94,15 @@ const TAIL_LIMIT = 1.5;
  *   ground, else of all points (low noise and pits do not stretch it).
  * - High end: the `hi` quantile of all points, limited by TAIL_LIMIT.
  */
-export function zRangeNear(nodes: readonly PlacedPoints[], x: number, y: number, radius: number, lo: number, hi: number, maxSamples = 200_000): [number, number] | null {
+export function zRangeNear(
+  nodes: readonly PlacedPoints[],
+  x: number,
+  y: number,
+  radius: number,
+  lo: number,
+  hi: number,
+  maxSamples = 200_000,
+): [number, number] | null {
   const s = samplesNear(nodes, x, y, radius, maxSamples);
   if (s.all.length === 0) return null;
   const low = s.ground.length >= MIN_GROUND_SAMPLES ? quantilesOf(s.ground, lo, lo)[0] : null;

@@ -47,7 +47,10 @@ describe('parseEptMetadata', () => {
     hierarchyType: 'json',
     points: 5,
     span: 256,
-    schema: [{ name: 'X', size: 4, type: 'signed', scale: 0.01, offset: 0 }, { name: 'Red', size: 2, type: 'unsigned' }],
+    schema: [
+      { name: 'X', size: 4, type: 'signed', scale: 0.01, offset: 0 },
+      { name: 'Red', size: 2, type: 'unsigned' },
+    ],
     srs: { authority: 'EPSG', horizontal: '3857' },
     version: '1.1.0',
   };

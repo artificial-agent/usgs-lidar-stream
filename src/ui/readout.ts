@@ -25,7 +25,8 @@ export function formatLatLng(lng: number, lat: number): string {
 }
 
 // `|| 0` turns -0 into 0, so a value just below zero reads `0.0 m`, not `-0.0 m`.
-const one = (v: number): string => (Math.round(v * 10) / 10 || 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const one = (v: number): string =>
+  (Math.round(v * 10) / 10 || 0).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const feet = (m: number): string => (Math.round(m * 3.28084) || 0).toLocaleString('en-US');
 
 /**
@@ -69,12 +70,23 @@ export interface ScreenRect {
  * clear of `avoid` (the settings panel), where a place next to the pointer
  * allows it. Pure.
  */
-export function tooltipPosition(x: number, y: number, w: number, h: number, screenW: number, screenH: number, avoid: ScreenRect | null = null, offset = 14, margin = 8): [number, number] {
+export function tooltipPosition(
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  screenW: number,
+  screenH: number,
+  avoid: ScreenRect | null = null,
+  offset = 14,
+  margin = 8,
+): [number, number] {
   const onScreen = (l: number, t: number): boolean => l >= margin && t >= margin && l + w <= screenW - margin && t + h <= screenH - margin;
   const clear = (l: number, t: number): boolean =>
     !avoid || l + w <= avoid.left - margin || l >= avoid.right + margin || t + h <= avoid.top - margin || t >= avoid.bottom + margin;
   // Below right, below left, above right, above left.
-  for (const top of [y + offset, y - offset - h]) for (const left of [x + offset, x - offset - w]) if (onScreen(left, top) && clear(left, top)) return [left, top];
+  for (const top of [y + offset, y - offset - h])
+    for (const left of [x + offset, x - offset - w]) if (onScreen(left, top) && clear(left, top)) return [left, top];
   // Too wide for a place beside the pointer (a phone): below or above the pointer, moved sideways to stay on screen.
   const mid = Math.max(margin, Math.min(x - w / 2, screenW - margin - w));
   for (const top of [y + offset, y - offset - h]) if (onScreen(mid, top) && clear(mid, top)) return [mid, top];

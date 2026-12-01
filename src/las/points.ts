@@ -56,10 +56,7 @@ export function parseLasHeader(bytes: Uint8Array): LasHeader {
   const versionMajor = v.getUint8(24);
   const versionMinor = v.getUint8(25);
   const legacyCount = v.getUint32(107, true);
-  const pointCount =
-    versionMinor >= 4 && legacyCount === 0 && bytes.byteLength >= 255
-      ? Number(v.getBigUint64(247, true))
-      : legacyCount;
+  const pointCount = versionMinor >= 4 && legacyCount === 0 && bytes.byteLength >= 255 ? Number(v.getBigUint64(247, true)) : legacyCount;
   return {
     versionMajor,
     versionMinor,
@@ -85,18 +82,30 @@ interface FormatLayout {
 /** Byte layout of the fields this viewer reads, per LAS point data record format. */
 export function formatLayout(format: number): FormatLayout {
   switch (format) {
-    case 0: return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: null, minLength: 20 };
-    case 1: return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: null, minLength: 28 };
-    case 2: return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: 20, minLength: 26 };
-    case 3: return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: 28, minLength: 34 };
-    case 4: return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: null, minLength: 57 };
-    case 5: return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: 28, minLength: 63 };
-    case 6: return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: null, minLength: 30 };
-    case 7: return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: 30, minLength: 36 };
-    case 8: return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: 30, minLength: 38 };
-    case 9: return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: null, minLength: 59 };
-    case 10: return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: 30, minLength: 67 };
-    default: throw new Error(`LAS point format ${format} is not supported`);
+    case 0:
+      return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: null, minLength: 20 };
+    case 1:
+      return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: null, minLength: 28 };
+    case 2:
+      return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: 20, minLength: 26 };
+    case 3:
+      return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: 28, minLength: 34 };
+    case 4:
+      return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: null, minLength: 57 };
+    case 5:
+      return { classOffset: 15, classMask: 0x1f, withheldOffset: 15, withheldMask: 0x80, rgbOffset: 28, minLength: 63 };
+    case 6:
+      return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: null, minLength: 30 };
+    case 7:
+      return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: 30, minLength: 36 };
+    case 8:
+      return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: 30, minLength: 38 };
+    case 9:
+      return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: null, minLength: 59 };
+    case 10:
+      return { classOffset: 16, classMask: 0xff, withheldOffset: 15, withheldMask: 0x04, rgbOffset: 30, minLength: 67 };
+    default:
+      throw new Error(`LAS point format ${format} is not supported`);
   }
 }
 
@@ -162,5 +171,15 @@ export function extractPoints(records: Uint8Array, header: LasHeader, count: num
     }
   }
 
-  return { count, positions, intensity, classification, rgb, withheld, legacyClasses: header.pointFormat <= 5, zMin: count ? zMin : 0, zMax: count ? zMax : 0 };
+  return {
+    count,
+    positions,
+    intensity,
+    classification,
+    rgb,
+    withheld,
+    legacyClasses: header.pointFormat <= 5,
+    zMin: count ? zMin : 0,
+    zMax: count ? zMax : 0,
+  };
 }

@@ -36,11 +36,15 @@ const grid = { bbox: [0, 0, 1, 1] as const, res: 8 };
 
 function makePool(size = 1) {
   const workers: FakeWorker[] = [];
-  const pool = new DecodePool(size, () => {
-    const w = new FakeWorker();
-    workers.push(w);
-    return w;
-  }, { jobTimeoutMs: 30_000, pingTimeoutMs: 5000, maxRespawns: 3 });
+  const pool = new DecodePool(
+    size,
+    () => {
+      const w = new FakeWorker();
+      workers.push(w);
+      return w;
+    },
+    { jobTimeoutMs: 30_000, pingTimeoutMs: 5000, maxRespawns: 3 },
+  );
   return { pool, workers };
 }
 

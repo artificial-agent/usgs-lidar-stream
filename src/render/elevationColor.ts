@@ -66,7 +66,9 @@ export class ElevationColorExtension extends LayerExtension {
   override draw(this: Layer): void {
     // The extension props are not in the base layer prop type; defaultProps guarantees them.
     const p = this.props as unknown as ElevationColorProps;
-    this.setShaderModuleProps({ elevationColor: { zMin: p.elevationRange[0], zMax: p.elevationRange[1], enabled: p.elevationColor ? 1 : 0 } });
+    this.setShaderModuleProps({
+      elevationColor: { zMin: p.elevationRange[0], zMax: p.elevationRange[1], enabled: p.elevationColor ? 1 : 0 },
+    });
   }
 }
 

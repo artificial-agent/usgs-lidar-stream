@@ -129,7 +129,8 @@ export class FootprintLayers {
       _subLayerProps: { 'polygons-fill': { visible: !streaming } },
       getFillColor: (f: FootprintFeature) => yearColor(lut, f.properties.year, 18),
       // An active outline uses a light colour: a dark line over points looks like a gap in the data.
-      getLineColor: (f: FootprintFeature) => (active.has(f.properties.name) ? [235, 235, 235, streaming ? 70 : 220] : yearColor(lut, f.properties.year, streaming ? 90 : 170)),
+      getLineColor: (f: FootprintFeature) =>
+        active.has(f.properties.name) ? [235, 235, 235, streaming ? 70 : 220] : yearColor(lut, f.properties.year, streaming ? 90 : 170),
       getLineWidth: (f: FootprintFeature) => (active.has(f.properties.name) && !streaming ? 2 : 1),
       lineWidthUnits: 'pixels',
       // Each colour or width is computed again only when its own inputs change:

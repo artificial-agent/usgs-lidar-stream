@@ -36,13 +36,21 @@ async function mockWorld(page: Page, o: MockOptions = {}): Promise<{ nodeRequest
       }
     });
   }
-  await page.route('**/catalog.json', (r) => (catalogFails-- > 0 ? r.fulfill({ status: 503, body: '' }) : r.fulfill({ contentType: 'application/json', body: CATALOG })));
-  await page.route('https://basemaps.cartocdn.com/**', (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ version: 8, sources: {}, layers: [] }) }));
+  await page.route('**/catalog.json', (r) =>
+    catalogFails-- > 0 ? r.fulfill({ status: 503, body: '' }) : r.fulfill({ contentType: 'application/json', body: CATALOG }),
+  );
+  await page.route('https://basemaps.cartocdn.com/**', (r) =>
+    r.fulfill({ contentType: 'application/json', headers: CORS, body: JSON.stringify({ version: 8, sources: {}, layers: [] }) }),
+  );
   await page.route(`${BUCKET}/ept.json`, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: EPT }));
-  await page.route(`${BUCKET}/ept-hierarchy/0-0-0-0.json`, (r) => r.fulfill({ contentType: 'application/json', headers: CORS, body: '{"0-0-0-0": 27926}' }));
+  await page.route(`${BUCKET}/ept-hierarchy/0-0-0-0.json`, (r) =>
+    r.fulfill({ contentType: 'application/json', headers: CORS, body: '{"0-0-0-0": 27926}' }),
+  );
   await page.route(`${BUCKET}/ept-data/0-0-0-0.laz`, (r) => {
     nodeRequests++;
-    return nodeFails-- > 0 ? r.fulfill({ status: 503, headers: CORS, body: '' }) : r.fulfill({ contentType: 'application/octet-stream', headers: CORS, body: LAZ });
+    return nodeFails-- > 0
+      ? r.fulfill({ status: 503, headers: CORS, body: '' })
+      : r.fulfill({ contentType: 'application/octet-stream', headers: CORS, body: LAZ });
   });
   return { nodeRequests: () => nodeRequests };
 }
@@ -78,10 +86,13 @@ test('streams the fixture node, shows a readout and has no console errors', asyn
   // Point readout: move over the centre of the view, where the node has points.
   const box = (await page.locator('#deck').boundingBox())!;
   await expect
-    .poll(async () => {
-      await page.mouse.move(box.width / 2 + Math.random() * 20, box.height / 2 + Math.random() * 20);
-      return page.locator('#readout').textContent();
-    }, { timeout: 20_000 })
+    .poll(
+      async () => {
+        await page.mouse.move(box.width / 2 + Math.random() * 20, box.height / 2 + Math.random() * 20);
+        return page.locator('#readout').textContent();
+      },
+      { timeout: 20_000 },
+    )
     .toContain('Height above sea level');
   await expect(page.locator('#readout')).toContainText('CO Denver, 2008');
   // Plain words only: no raw survey id.
@@ -168,7 +179,9 @@ test('a shared link restores the view settings and follows the Back button', asy
   await settled(page);
   await expect(page.locator('#legend')).toContainText('Ground');
   // A jump with a history step, then Back: the camera returns to the first view.
-  await page.evaluate(() => window.__lidar!.navigateTo({ longitude: -104.9, latitude: 39.7, zoom: 13, pitch: 0, bearing: 0 }, { push: true }));
+  await page.evaluate(() =>
+    window.__lidar!.navigateTo({ longitude: -104.9, latitude: 39.7, zoom: 13, pitch: 0, bearing: 0 }, { push: true }),
+  );
   await expect.poll(() => new URL(page.url()).hash).toBe('#-104.90000,39.70000,13.00,0,0');
   await page.goBack();
   await expect.poll(() => page.evaluate(() => location.hash)).toBe(DENVER);
@@ -189,10 +202,13 @@ test('a click on a survey outline in the overview flies to the survey', async ({
   await page.locator('#footprints').check();
   const box = (await page.locator('#deck').boundingBox())!;
   await expect
-    .poll(async () => {
-      await page.mouse.move(box.width / 2 + Math.random() * 4, box.height / 2);
-      return page.locator('#readout').textContent();
-    }, { timeout: 20_000 })
+    .poll(
+      async () => {
+        await page.mouse.move(box.width / 2 + Math.random() * 4, box.height / 2);
+        return page.locator('#readout').textContent();
+      },
+      { timeout: 20_000 },
+    )
     .toContain('CO Denver, 2008');
   await expect(page.locator('#readout')).toContainText('Click to go there.');
   await page.mouse.click(box.width / 2, box.height / 2);
@@ -261,7 +277,11 @@ test.describe('on a touch screen', () => {
     await page.evaluate(() => document.querySelectorAll('#panel details').forEach((d) => ((d as HTMLDetailsElement).open = true)));
     await expect(page.locator('.maplibregl-ctrl-attrib-button')).toBeVisible();
     const small = await page.evaluate(() =>
-      [...document.querySelectorAll<HTMLElement>('#panel button, #panel select, #panel input:not([type=file]):not([type=checkbox]), #panel summary, #panel label.check, #panel label.file, #map-controls button')]
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          '#panel button, #panel select, #panel input:not([type=file]):not([type=checkbox]), #panel summary, #panel label.check, #panel label.file, #map-controls button',
+        ),
+      ]
         .filter((e) => e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().height < 44)
         .map((e) => `${e.id || e.textContent?.trim()}: ${e.getBoundingClientRect().height}`),
     );
@@ -313,7 +333,8 @@ for (const size of [
       await page.evaluate(() => document.querySelectorAll('#panel details').forEach((d) => ((d as HTMLDetailsElement).open = true)));
       const open = (await page.locator('#panel').boundingBox())!;
       expect(open.width * open.height).toBeLessThan(0.4 * size.width * size.height);
-      for (const id of ['#zoom-in', '#zoom-out', '#compass', '#view-2d', '#view-3d', '#panel-toggle', '.maplibregl-ctrl-attrib-button']) expect(await onTop(page, id), id).toBe(true);
+      for (const id of ['#zoom-in', '#zoom-out', '#compass', '#view-2d', '#view-3d', '#panel-toggle', '.maplibregl-ctrl-attrib-button'])
+        expect(await onTop(page, id), id).toBe(true);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow).toBeLessThanOrEqual(0);
     });
@@ -327,7 +348,10 @@ test('shows the intro card on the first visit; Esc closes it without a camera mo
   const intro = page.locator('#intro');
   await expect(intro).toBeVisible();
   await expect(intro).toContainText('Not affiliated with the USGS');
-  await expect(intro.getByRole('link', { name: /GitHub/ })).toHaveAttribute('href', 'https://github.com/artificial-agent/usgs-lidar-stream');
+  await expect(intro.getByRole('link', { name: /GitHub/ })).toHaveAttribute(
+    'href',
+    'https://github.com/artificial-agent/usgs-lidar-stream',
+  );
   await expect.poll(() => page.evaluate(() => document.activeElement?.id)).toBe('intro');
   await page.waitForTimeout(500);
   const hash = await page.evaluate(() => location.hash);
@@ -439,7 +463,10 @@ test('search folds the other matches, clears old messages and asks Nominatim onc
   await expect(results).toContainText('Showing: Springfield, Sangamon County, Illinois (city)');
   await expect(page.locator('#search-list')).toBeHidden();
   await page.locator('#search-more').click();
-  await page.locator('#search-list').getByRole('button', { name: /Oregon/ }).click();
+  await page
+    .locator('#search-list')
+    .getByRole('button', { name: /Oregon/ })
+    .click();
   await expect(results).toContainText('Showing: Springfield, Lane County, Oregon');
   await expect(page.locator('#search-list')).toBeHidden();
   await expect.poll(() => page.evaluate(() => location.hash)).toMatch(/^#-123\.02000,44\.05000/);
@@ -467,12 +494,22 @@ test('Your data: plain errors next to the file input, a coverage warning, and a 
   await page.locator('#section-data summary').click();
   await expect(page.locator('#clear-overlays')).toBeDisabled();
   await expect(page.locator('#costmap-opacity')).toBeDisabled();
-  await page.locator('#trajectory-file').setInputFiles({ name: 'track.geojson', mimeType: 'application/json', buffer: Buffer.from('{bad json') });
+  await page
+    .locator('#trajectory-file')
+    .setInputFiles({ name: 'track.geojson', mimeType: 'application/json', buffer: Buffer.from('{bad json') });
   await expect(page.locator('#trajectory-msg')).toHaveText('Could not read track.geojson: it is not a valid GeoJSON, KML or GPX file.');
   await page.locator('#costmap-file').setInputFiles({ name: 'fake.tif', mimeType: 'image/tiff', buffer: Buffer.from('not a tiff at all') });
   await expect(page.locator('#costmap-msg')).toHaveText('Could not read fake.tif: it is not a valid GeoTIFF file.');
-  const paris = { type: 'LineString', coordinates: [[2.29, 48.85], [2.35, 48.86]] };
-  await page.locator('#trajectory-file').setInputFiles({ name: 'paris.geojson', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(paris)) });
+  const paris = {
+    type: 'LineString',
+    coordinates: [
+      [2.29, 48.85],
+      [2.35, 48.86],
+    ],
+  };
+  await page
+    .locator('#trajectory-file')
+    .setInputFiles({ name: 'paris.geojson', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(paris)) });
   await expect(page.locator('#trajectory-msg')).toHaveText('No LiDAR survey covers paris.geojson. The track shows on flat ground.');
   await expect(page.locator('#trajectory-name')).toHaveText('paris.geojson');
   await expect(page.locator('#overlay-info')).toContainText('GPS track: 1 line');

@@ -147,7 +147,10 @@ export class DecodePool implements Decoder {
     if (slot.ping) return;
     const pingId = this.nextId++;
     const worker = p.worker;
-    slot.ping = { id: pingId, timer: setTimeout(() => this.respawn(worker, `decode worker ${worker} does not answer`), this.opts.pingTimeoutMs) };
+    slot.ping = {
+      id: pingId,
+      timer: setTimeout(() => this.respawn(worker, `decode worker ${worker} does not answer`), this.opts.pingTimeoutMs),
+    };
     slot.worker.postMessage({ type: 'ping', id: pingId });
   }
 

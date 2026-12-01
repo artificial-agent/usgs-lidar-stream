@@ -21,7 +21,12 @@ export function rasterRange(values: RasterValues, nodata: number | null, lo: num
 }
 
 /** RGBA pixels: valid cells through `lut` over `range`; nodata and non-finite cells transparent. */
-export function colorizeRaster(values: RasterValues, nodata: number | null, range: readonly [number, number], lut: ColorLut): Uint8ClampedArray {
+export function colorizeRaster(
+  values: RasterValues,
+  nodata: number | null,
+  range: readonly [number, number],
+  lut: ColorLut,
+): Uint8ClampedArray {
   const out = new Uint8ClampedArray(values.length * 4);
   const [lo, hi] = range;
   const scale = hi > lo ? 256 / (hi - lo) : 0;

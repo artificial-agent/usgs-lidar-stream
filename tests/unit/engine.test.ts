@@ -30,7 +30,18 @@ function catalogOf(ps: readonly Project[]): Catalog {
     features: ps.map((p) => ({
       type: 'Feature',
       properties: { id: p.id, name: p.name, url: `${base(p)}/ept.json`, count: 1000 },
-      geometry: { type: 'Polygon', coordinates: [[[p.lng - d, p.lat - d], [p.lng + d, p.lat - d], [p.lng + d, p.lat + d], [p.lng - d, p.lat + d], [p.lng - d, p.lat - d]]] },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [p.lng - d, p.lat - d],
+            [p.lng + d, p.lat - d],
+            [p.lng + d, p.lat + d],
+            [p.lng - d, p.lat + d],
+            [p.lng - d, p.lat - d],
+          ],
+        ],
+      },
     })),
   });
 }
@@ -109,7 +120,16 @@ class FakeDecoder implements Decoder {
       url,
       res: grid.res,
       cancelled: false,
-      resolve: (n) => resolve({ type: 'result', id, points: points(n), bytes: n * 10, fetchMs: 1, decodeMs: 1, occupancy: new Uint8Array(grid.res * grid.res).fill(1) }),
+      resolve: (n) =>
+        resolve({
+          type: 'result',
+          id,
+          points: points(n),
+          bytes: n * 10,
+          fetchMs: 1,
+          decodeMs: 1,
+          occupancy: new Uint8Array(grid.res * grid.res).fill(1),
+        }),
       reject,
     };
     this.jobs.push(job);
@@ -135,7 +155,12 @@ function answersFor(ps: readonly Project[], hierarchy: Record<string, number> = 
 function setup(ps: readonly Project[], answers: Map<string, unknown[]>, opts: Partial<EngineOptions> = {}) {
   const fetch = new FakeFetch(answers);
   const decoder = new FakeDecoder();
-  const engine = new StreamEngine(catalogOf(ps), { fetchJson: fetch.fetchJson, decoder, now: () => Date.now() }, { ...DEFAULT_ENGINE_OPTIONS, ...opts }, () => {});
+  const engine = new StreamEngine(
+    catalogOf(ps),
+    { fetchJson: fetch.fetchJson, decoder, now: () => Date.now() },
+    { ...DEFAULT_ENGINE_OPTIONS, ...opts },
+    () => {},
+  );
   return { fetch, decoder, engine };
 }
 

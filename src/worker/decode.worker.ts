@@ -78,13 +78,26 @@ async function handleDecode(req: Extract<WorkerRequest, { type: 'decode' }>): Pr
     const t = req.transform;
     const raw = decodeLaz(lp, bytes, t);
     const points = { ...raw, shade: shadePoints(raw.positions, req.grid.res * 2) };
-    const occupancy = occupancyRaster([{ ...points, originX: t.originX, originY: t.originY, groundScale: t.groundScale }], req.grid.bbox, req.grid.res);
+    const occupancy = occupancyRaster(
+      [{ ...points, originX: t.originX, originY: t.originY, groundScale: t.groundScale }],
+      req.grid.bbox,
+      req.grid.res,
+    );
     const t2 = performance.now();
-    reply({ type: 'result', id, points, occupancy, bytes: bytes.byteLength, fetchMs: t1 - t0, decodeMs: t2 - t1 }, transferList(points, occupancy));
+    reply(
+      { type: 'result', id, points, occupancy, bytes: bytes.byteLength, fetchMs: t1 - t0, decodeMs: t2 - t1 },
+      transferList(points, occupancy),
+    );
   } catch (err) {
     const aborted = ctrl.signal.aborted;
     if (stage === 'decode') lazPerf = null;
-    reply({ type: 'error', id, message: err instanceof Error ? err.message : String(err), aborted, transient: stage === 'fetch' && isTransient(err) });
+    reply({
+      type: 'error',
+      id,
+      message: err instanceof Error ? err.message : String(err),
+      aborted,
+      transient: stage === 'fetch' && isTransient(err),
+    });
   } finally {
     controllers.delete(id);
   }

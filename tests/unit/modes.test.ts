@@ -106,7 +106,13 @@ describe('intensity colours', () => {
 });
 
 describe('colorize', () => {
-  const params = { zRange: [0, 100] as const, intensity: { lo: 0, hi: 1000, gamma: 1 }, elevationLut, classLut, projectColor: [9, 8, 7] as const };
+  const params = {
+    zRange: [0, 100] as const,
+    intensity: { lo: 0, hi: 1000, gamma: 1 },
+    elevationLut,
+    classLut,
+    projectColor: [9, 8, 7] as const,
+  };
   it('falls back to elevation in RGB mode when the node has no colour', () => {
     expect(colorize(p, { ...params, mode: 'rgb' })).toEqual(colorize(p, { ...params, mode: 'elevation' }));
   });
@@ -141,7 +147,9 @@ describe('ground filter', () => {
     expect(Array.from(classFilterIndices(c, classKeepLut(true, true, true))!)).toEqual([0, 1]);
   });
   it('drops points marked withheld', () => {
-    expect(Array.from(classFilterIndices(Uint8Array.from([2, 2, 2]), classKeepLut(false, true), Uint8Array.from([0, 1, 0]))!)).toEqual([0, 2]);
+    expect(Array.from(classFilterIndices(Uint8Array.from([2, 2, 2]), classKeepLut(false, true), Uint8Array.from([0, 1, 0]))!)).toEqual([
+      0, 2,
+    ]);
   });
   it('lists the classes that occur', () => {
     const f = classesPresent(Uint8Array.from([2, 6, 6]));
@@ -164,7 +172,11 @@ describe('scene elevation helpers', () => {
   it('takes the median ground z near a point, ignoring far points', () => {
     // Too few ground points for the ground median: falls back to the 10 % quantile of all near points.
     expect(groundElevationNear([node], 1000, 2000, 20)).toBe(1600);
-    const many = { ...node, positions: new Float32Array(30 * 3).map((_, i) => (i % 3 === 2 ? 1500 + Math.floor(i / 3) : 0)), classification: new Uint8Array(30).fill(2) };
+    const many = {
+      ...node,
+      positions: new Float32Array(30 * 3).map((_, i) => (i % 3 === 2 ? 1500 + Math.floor(i / 3) : 0)),
+      classification: new Uint8Array(30).fill(2),
+    };
     expect(groundElevationNear([many], 1000, 2000, 5)).toBe(1515);
     expect(groundElevationNear([node], 9e6, 9e6, 5)).toBeNull();
   });
@@ -189,7 +201,13 @@ describe('scene elevation helpers', () => {
     add(500, () => 1620, 6);
     add(100, (i) => 1700 + i, 6);
     add(20, () => 1500, 1);
-    const city = { positions: Float32Array.from(z.flatMap((v) => [0, 0, v])), classification: Uint8Array.from(cls), originX: 0, originY: 0, groundScale: 1 };
+    const city = {
+      positions: Float32Array.from(z.flatMap((v) => [0, 0, v])),
+      classification: Uint8Array.from(cls),
+      originX: 0,
+      originY: 0,
+      groundScale: 1,
+    };
     const [lo, hi] = zRangeNear([city], 0, 0, 10, 0.02, 0.98)!;
     // The pits sit below the ground: the ground sets the low end.
     expect(lo).toBe(1600);

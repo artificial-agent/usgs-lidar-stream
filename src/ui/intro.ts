@@ -16,7 +16,11 @@ export interface IntroPlace {
 export const INTRO_PLACES: readonly IntroPlace[] = [
   { name: 'Downtown Denver', region: 'Colorado', view: { longitude: -104.9945, latitude: 39.7445, zoom: 15, pitch: 55, bearing: -20 } },
   { name: 'Manhattan', region: 'New York', view: { longitude: -74.0105, latitude: 40.7065, zoom: 15.3, pitch: 60, bearing: 30 } },
-  { name: 'Golden Gate Bridge', region: 'San Francisco', view: { longitude: -122.4775, latitude: 37.8155, zoom: 15, pitch: 60, bearing: -25 } },
+  {
+    name: 'Golden Gate Bridge',
+    region: 'San Francisco',
+    view: { longitude: -122.4775, latitude: 37.8155, zoom: 15, pitch: 60, bearing: -25 },
+  },
   { name: 'Grand Canyon', region: 'Arizona', view: { longitude: -112.05, latitude: 36.085, zoom: 13.2, pitch: 60, bearing: 0 } },
 ];
 

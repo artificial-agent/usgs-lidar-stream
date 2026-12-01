@@ -54,7 +54,20 @@ function square(id: number, name: string, w: number, s: number, e: number, n: nu
   return {
     type: 'Feature',
     properties: { id, name, count: 100, url: `${BUCKET_URL}${name}/ept.json` },
-    geometry: { type: 'MultiPolygon', coordinates: [[[[w, s], [e, s], [e, n], [w, n], [w, s]]]] },
+    geometry: {
+      type: 'MultiPolygon',
+      coordinates: [
+        [
+          [
+            [w, s],
+            [e, s],
+            [e, n],
+            [w, n],
+            [w, s],
+          ],
+        ],
+      ],
+    },
   };
 }
 
@@ -65,7 +78,10 @@ const catalog = parseCatalog({
     square(2, 'New_2020', -105.0, 39.7, -104.8, 39.9),
     square(3, 'Far_2019', -100.1, 40.0, -100.0, 40.1),
     { type: 'Feature', properties: { id: 4, name: 'Broken' }, geometry: null },
-    { ...(square(5, 'Elsewhere_2020', -105, 39, -104, 40) as object), properties: { id: 5, name: 'Elsewhere_2020', url: 'https://evil.test/x/ept.json' } },
+    {
+      ...(square(5, 'Elsewhere_2020', -105, 39, -104, 40) as object),
+      properties: { id: 5, name: 'Elsewhere_2020', url: 'https://evil.test/x/ept.json' },
+    },
     square(6, '<img src=x onerror=alert(1)>', -105, 39, -104, 40),
   ],
 });
@@ -112,7 +128,17 @@ describe('projectsInView', () => {
         {
           type: 'Feature',
           properties: { id: 9, name: 'Tri_2020', url: `${BUCKET_URL}Tri_2020/ept.json` },
-          geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [0, 1], [0, 0]]] },
+          geometry: {
+            type: 'Polygon',
+            coordinates: [
+              [
+                [0, 0],
+                [1, 0],
+                [0, 1],
+                [0, 0],
+              ],
+            ],
+          },
         },
       ],
     });
@@ -166,7 +192,13 @@ const geojson = (ps: readonly TestProject[]): unknown => ({
   })),
 });
 
-const rect = (w: number, s: number, e: number, n: number): LngLat[] => [[w, s], [e, s], [e, n], [w, n], [w, s]];
+const rect = (w: number, s: number, e: number, n: number): LngLat[] => [
+  [w, s],
+  [e, s],
+  [e, n],
+  [w, n],
+  [w, s],
+];
 
 /** A square with a hole, and an L-shaped second part. */
 const WITH_HOLE: TestProject = {
@@ -175,7 +207,17 @@ const WITH_HOLE: TestProject = {
   count: 123,
   polygons: [
     [rect(-105.1, 39.6, -104.9, 39.8), rect(-105.02, 39.68, -104.98, 39.72)],
-    [[[-104.8, 39.6], [-104.7, 39.6], [-104.7, 39.65], [-104.75, 39.65], [-104.75, 39.7], [-104.8, 39.7], [-104.8, 39.6]]],
+    [
+      [
+        [-104.8, 39.6],
+        [-104.7, 39.6],
+        [-104.7, 39.65],
+        [-104.75, 39.65],
+        [-104.75, 39.7],
+        [-104.8, 39.7],
+        [-104.8, 39.6],
+      ],
+    ],
   ],
 };
 

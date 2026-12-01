@@ -73,7 +73,15 @@ export interface LegendInput {
 /** A key that changes when the legend content changes, so the DOM is rebuilt only then. */
 export function legendKey(i: LegendInput): string {
   const cls = i.classes ? i.classes.map((c) => `${c.codes.join('+')}:${c.name}`).join(',') : '';
-  return [i.mode, i.overview, i.footprints, i.zRange?.map((v) => v.toFixed(0)).join() ?? '', i.projects.map((p) => p.id).join(), cls, i.rgb].join('|');
+  return [
+    i.mode,
+    i.overview,
+    i.footprints,
+    i.zRange?.map((v) => v.toFixed(0)).join() ?? '',
+    i.projects.map((p) => p.id).join(),
+    cls,
+    i.rgb,
+  ].join('|');
 }
 
 // `|| 0` turns -0 into 0, so a value just below zero reads `0 m`, not `-0 m`.
@@ -105,10 +113,15 @@ function legendContent(i: LegendInput): HTMLElement[] {
     case 'elevation':
       return [el('div', 'title', 'Height above sea level'), ...heightRamp(i)];
     case 'rgb':
-      if (i.rgb === 'all') return [el('div', 'title', 'Photo color'), el('div', 'hint', 'Colors from aerial photos taken with the survey.')];
+      if (i.rgb === 'all')
+        return [el('div', 'title', 'Photo color'), el('div', 'hint', 'Colors from aerial photos taken with the survey.')];
       return [
         el('div', 'title', 'Photo color'),
-        el('div', 'hint', i.rgb === 'some' ? 'Surveys without photo colors show height:' : 'No survey here has photo colors. Showing height:'),
+        el(
+          'div',
+          'hint',
+          i.rgb === 'some' ? 'Surveys without photo colors show height:' : 'No survey here has photo colors. Showing height:',
+        ),
         ...heightRamp(i),
       ];
     case 'classification': {
@@ -131,14 +144,21 @@ function legendContent(i: LegendInput): HTMLElement[] {
         ...i.projects.map((p) => {
           const row = el('div', 'cls');
           row.title = p.name;
-          row.append(swatch(`rgb(${PROJECT_PALETTE[p.id % PROJECT_PALETTE.length]!.join(',')})`), el('span', 'name', displayName(p.name, p.year)));
+          row.append(
+            swatch(`rgb(${PROJECT_PALETTE[p.id % PROJECT_PALETTE.length]!.join(',')})`),
+            el('span', 'name', displayName(p.name, p.year)),
+          );
           return row;
         }),
       ];
     }
     case 'intensity': {
       const g = `rgb(${INTENSITY_FLOOR},${INTENSITY_FLOOR},${INTENSITY_FLOOR})`;
-      return [el('div', 'title', 'Laser brightness'), ...ramp(`linear-gradient(90deg,${g},#fff)`, 'dark', '', 'bright'), el('div', 'hint', 'Contrast set for each survey.')];
+      return [
+        el('div', 'title', 'Laser brightness'),
+        ...ramp(`linear-gradient(90deg,${g},#fff)`, 'dark', '', 'bright'),
+        el('div', 'hint', 'Contrast set for each survey.'),
+      ];
     }
   }
 }

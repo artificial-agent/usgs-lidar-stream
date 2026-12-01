@@ -114,7 +114,10 @@ export function bindSearch(e: SearchElements, goTo: (p: Place) => void, cache: G
       if (ctrl.signal.aborted) return;
       places = [];
       const offline = err instanceof TypeError;
-      message(offline ? 'The place search is not available. Check the internet connection.' : err instanceof Error ? err.message : String(err), 'msg');
+      message(
+        offline ? 'The place search is not available. Check the internet connection.' : err instanceof Error ? err.message : String(err),
+        'msg',
+      );
     } finally {
       if (abort === ctrl) busy = false;
     }

@@ -54,7 +54,8 @@ export function parseGeocodeResults(json: unknown): Place[] {
     if (![lng, lat].every(Number.isFinite)) continue;
     const bbox: [number, number, number, number] = bb.length === 4 && bb.every(Number.isFinite) ? [w, s, e, n] : [lng, lat, lng, lat];
     const kind = typeof o.addresstype === 'string' ? o.addresstype : typeof o.type === 'string' ? o.type : 'place';
-    const label = typeof o.display_name === 'string' ? o.display_name.replace(/, United States$/, '') : `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    const label =
+      typeof o.display_name === 'string' ? o.display_name.replace(/, United States$/, '') : `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
     out.push({ label, kind, lng, lat, bbox });
   }
   return out;

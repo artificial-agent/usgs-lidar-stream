@@ -3,7 +3,18 @@ import { BUDGET_MAX_M, BUDGET_MIN_M } from '../../src/config';
 import { DEFAULT_ENGINE_OPTIONS } from '../../src/engine/engine';
 import { lngLatToMercator } from '../../src/geo/mercator';
 import type { Bbox } from '../../src/geo/polygon';
-import { DEFAULT_SETTINGS, detailLabel, detailSliderValue, DETAIL_RANGE, HINT_COARSE, HINT_FINE, pointerHint, rangeFill, readBudgetInput, targetPxFromSlider } from '../../src/ui/controls';
+import {
+  DEFAULT_SETTINGS,
+  detailLabel,
+  detailSliderValue,
+  DETAIL_RANGE,
+  HINT_COARSE,
+  HINT_FINE,
+  pointerHint,
+  rangeFill,
+  readBudgetInput,
+  targetPxFromSlider,
+} from '../../src/ui/controls';
 import { INTRO_PLACES, INTRO_SEEN_KEY, introHelp, introSeen, rememberIntroSeen } from '../../src/ui/intro';
 import { FLAT_PITCH, isFlat, stepZoom, ZOOM_LIMITS } from '../../src/ui/mapControls';
 import { boxOfCorners, noLinesMessage, outsideAllSurveys, outsideMessage, overlayErrorMessage } from '../../src/ui/overlayMessages';
@@ -98,14 +109,23 @@ describe('overlay messages', () => {
     expect(overlayErrorMessage('trajectory', 'track.geojson', new SyntaxError("Expected property name or '}' in JSON at position 1"))).toBe(
       'Could not read track.geojson: it is not a valid GeoJSON, KML or GPX file.',
     );
-    expect(overlayErrorMessage('costmap', 'fake.tif', new Error('Invalid byte order value.'))).toBe('Could not read fake.tif: it is not a valid GeoTIFF file.');
-    expect(overlayErrorMessage('costmap', 'a.tif', new Error('a.tif: EPSG:2232 is not supported; reproject'))).toContain('map projection is not supported');
+    expect(overlayErrorMessage('costmap', 'fake.tif', new Error('Invalid byte order value.'))).toBe(
+      'Could not read fake.tif: it is not a valid GeoTIFF file.',
+    );
+    expect(overlayErrorMessage('costmap', 'a.tif', new Error('a.tif: EPSG:2232 is not supported; reproject'))).toContain(
+      'map projection is not supported',
+    );
     expect(overlayErrorMessage('costmap', 'a.tif', new Error('a.tif: raster has no valid cells'))).toContain('no valid values');
     expect(noLinesMessage('points.geojson')).toContain('points.geojson');
-    for (const m of [overlayErrorMessage('costmap', 'a.tif', new Error('a.tif: EPSG:2232 is not supported')), outsideMessage('costmap', 'a.tif')]) expect(m).not.toMatch(/EPSG/);
+    for (const m of [
+      overlayErrorMessage('costmap', 'a.tif', new Error('a.tif: EPSG:2232 is not supported')),
+      outsideMessage('costmap', 'a.tif'),
+    ])
+      expect(m).not.toMatch(/EPSG/);
   });
   it('finds overlays outside all surveys', () => {
-    const box = (w: number, s: number, e: number, n: number): Bbox => [...lngLatToMercator(w, s), ...lngLatToMercator(e, n)] as unknown as Bbox;
+    const box = (w: number, s: number, e: number, n: number): Bbox =>
+      [...lngLatToMercator(w, s), ...lngLatToMercator(e, n)] as unknown as Bbox;
     const surveys = [box(-105.3, 39.2, -105.1, 39.4)];
     expect(outsideAllSurveys([-105.25, 39.25, -105.2, 39.3], surveys)).toBe(false);
     expect(outsideAllSurveys([-105.35, 39.1, -105.25, 39.25], surveys)).toBe(false);
@@ -114,6 +134,13 @@ describe('overlay messages', () => {
     expect(outsideMessage('trajectory', 'paris.geojson')).toBe('No LiDAR survey covers paris.geojson. The track shows on flat ground.');
   });
   it('boxes raster corners', () => {
-    expect(boxOfCorners([[-105, 39], [-105, 40], [-104, 40], [-104, 39]])).toEqual([-105, 39, -104, 40]);
+    expect(
+      boxOfCorners([
+        [-105, 39],
+        [-105, 40],
+        [-104, 40],
+        [-104, 39],
+      ]),
+    ).toEqual([-105, 39, -104, 40]);
   });
 });
