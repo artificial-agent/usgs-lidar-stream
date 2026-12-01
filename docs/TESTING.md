@@ -4,9 +4,11 @@ This document describes the tests, the test areas, and the performance measureme
 
 ## Checks before a pull request
 
-Run these four checks. The CI workflow (`.github/workflows/ci.yml`) runs the same checks on each pull request and on each push to `master`.
+Run these six checks. The CI workflow (`.github/workflows/ci.yml`) runs the same checks on each pull request and on each push to `master`.
 
 ```bash
+npm run lint
+npm run format:check
 npm run typecheck
 npm test
 npm run build

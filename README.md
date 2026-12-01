@@ -26,7 +26,7 @@ Click a link to open the live demo at that place.
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org/) version 22.12 or a later 22.x version, version 24, or version 26 or later. The file `.nvmrc` selects version 24.
+You need [Node.js](https://nodejs.org/) version 22.13 or a later 22.x version, version 24, or version 26 or later. The file `.nvmrc` selects version 24.
 
 ```bash
 git clone https://github.com/artificial-agent/usgs-lidar-stream.git
@@ -58,6 +58,9 @@ The script uses the host network of Docker, so that your browser can open the de
 | `npm test` | Runs the unit tests. |
 | `npm run test:e2e:offline` | Runs the browser tests that need no network. |
 | `npm run test:e2e` | Runs all browser tests. Some tests need an internet connection. |
+| `npm run lint` | Examines the code with ESLint. |
+| `npm run format` | Formats the code and the config files with Prettier. |
+| `npm run format:check` | Shows the files that Prettier would change. It changes no file. |
 | `npm run build:catalog` | Makes the survey catalog again from the upstream index. See [ARCHITECTURE.md](docs/ARCHITECTURE.md#catalog). |
 
 ## Use
@@ -146,11 +149,15 @@ You can report a bug or ask for a feature in [GitHub Issues](https://github.com/
 Before you open a pull request, run these checks. The CI workflow runs the same checks on each pull request.
 
 ```bash
+npm run lint
+npm run format:check
 npm run typecheck
 npm test
 npm run build
 npm run test:e2e:offline
 ```
+
+To correct the formatting, run `npm run format`. ESLint and its TypeScript parser are in the npm workspace `tools/lint`, and `npm ci` at the root installs them. The workspace uses TypeScript 6, because the TypeScript parser of ESLint needs the JavaScript API of TypeScript. The project uses TypeScript 7 for the type check.
 
 For the design of the code, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). For the tests and the test areas, see [docs/TESTING.md](docs/TESTING.md).
 

@@ -1,0 +1,6 @@
+# Commits that only change the formatting. git blame skips them:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# GitHub reads this file without that setting.
+
+# Format the code with Prettier
+31fb52520b43b21fa304c0a23c506c6730173499

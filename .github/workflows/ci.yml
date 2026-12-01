@@ -1,4 +1,4 @@
-# Type check, unit tests, production build and the offline browser tests.
+# Lint, format check, type check, unit tests, production build and the offline browser tests.
 # The job runs in the Playwright image, which contains the browsers. Keep the
 # image tag equal to the @playwright/test version in package.json (and in
 # scripts/docker.sh), or Playwright does not find its browsers.
@@ -34,6 +34,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Format check
+        run: npm run format:check
       - name: Type check
         run: npx tsc --noEmit
       - name: Unit tests

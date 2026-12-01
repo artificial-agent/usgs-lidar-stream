@@ -5,6 +5,11 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # tools/lint keeps TypeScript 6, because typescript-eslint needs its JavaScript API
+      # and TypeScript 7 has none. Do TypeScript major updates by hand.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major']
     groups:
       # A Playwright update must also change the Docker image tag in
       # .github/workflows/ci.yml and scripts/docker.sh, so it gets its own pull request.

@@ -63,7 +63,7 @@
   ],
   "overrides": {
     "ts-api-utils": {
-      "typescript": "6.0.3"
+      "typescript": "^6.0.3"
     }
   }
 }
