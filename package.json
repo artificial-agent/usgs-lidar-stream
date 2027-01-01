@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@deck.gl/core": "9.4.2",
-    "@deck.gl/layers": "9.4.2",
+    "@deck.gl/layers": "10.0.0",
     "@tmcw/togeojson": "7.1.4",
     "geotiff": "3.0.5",
     "laz-perf": "0.0.7",
